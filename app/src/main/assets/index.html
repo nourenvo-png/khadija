@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>خديجة</title>
+<style>
+:root{
+  --bg:#f5f3ef; --surface:#ffffff; --fg:#2a2320; --muted:#76695f; --line:#e4ddd4;
+  --accent:#9c4f5e; --accent-fg:#ffffff; --mine:#9c4f5e; --mine-fg:#ffffff; --soft:#f3e6e6; --warn:#8a5a14; --warn-bg:#fbf1df;
+  --m1:#b4534f; --m2:#c98a4a; --m3:#a59a6a; --m4:#6f9a7c; --m5:#3f8a77;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#171312; --surface:#211b19; --fg:#eee6e1; --muted:#a8998f; --line:#352c29;
+  --accent:#e09aa6; --accent-fg:#1d1213; --mine:#6e3540; --mine-fg:#f8ecee; --soft:#33252a; --warn:#e7c07a; --warn-bg:#2e2617;
+  --m1:#e07b75; --m2:#e0a76c; --m3:#c6bb8a; --m4:#8fc09d; --m5:#6cc1aa; color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font-family:"Noto Sans Arabic","Roboto",sans-serif;font-size:16px;line-height:1.7;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+.app{height:100%;display:flex;flex-direction:column}
+.gut{padding-left:16px;padding-right:16px}
+header{display:flex;align-items:center;gap:12px;padding-block:10px;border-bottom:1px solid var(--line)}
+.logo{width:40px;height:40px;border-radius:50%;background:var(--accent);color:var(--accent-fg);display:grid;place-items:center;font-weight:700;font-size:19px;flex:none}
+.title{flex:1;min-width:0}
+.title h1{margin:0;font-size:18px;line-height:1.3}
+.title p{margin:0;font-size:13px;color:var(--muted)}
+.ghost{background:none;border:1px solid var(--line);color:var(--fg);border-radius:10px;padding:6px 12px;font:inherit;font-size:14px}
+.btn{background:var(--accent);color:var(--accent-fg);border:0;border-radius:12px;padding:10px 16px;font:inherit;font-weight:600}
+.btn:disabled{opacity:.5}
+nav{display:flex;gap:4px;padding-block:6px;border-bottom:1px solid var(--line)}
+.tab{flex:1;background:none;border:0;border-radius:10px;padding:8px 2px;font:inherit;font-size:15px;color:var(--muted)}
+.tab[aria-selected="true"]{background:var(--soft);color:var(--fg);font-weight:600}
+.view{flex:1;overflow-y:auto;min-height:0;padding-bottom:20px}
+.status{margin-top:10px;border-radius:10px;padding:8px 12px;font-size:14px;background:var(--soft)}
+.status.warn{background:var(--warn-bg);color:var(--warn)}
+#log{display:flex;flex-direction:column;gap:10px;padding-block:14px}
+.msg{max-width:86%;padding:10px 14px;border-radius:16px;white-space:pre-wrap;overflow-wrap:anywhere}
+.me{align-self:flex-start;background:var(--mine);color:var(--mine-fg);border-bottom-right-radius:4px}
+.ai{align-self:flex-end;background:var(--surface);border:1px solid var(--line);border-bottom-left-radius:4px}
+.ai.thinking{color:var(--muted)}
+.err{align-self:center;color:var(--warn);font-size:13px;text-align:center}
+.daily{background:var(--soft);border-radius:14px;padding:12px 14px}
+.daily b{font-size:14px;color:var(--accent)}
+.daily p{margin:4px 0 0}
+.welcome{text-align:center;color:var(--muted);padding:6px 4px}
+.welcome h2{color:var(--fg);font-size:20px;margin:4px 0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:10px}
+.chip{border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:999px;padding:6px 12px;font:inherit;font-size:14px}
+form.composer{display:flex;gap:8px;align-items:flex-end;border-top:1px solid var(--line);background:var(--bg);padding-block:10px}
+form.composer textarea{flex:1;min-width:0;resize:none;border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:14px;padding:10px 12px;font:inherit;max-height:140px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-top:14px}
+.card h3{margin:0 0 6px;font-size:17px}
+.card h4{margin:12px 0 4px;font-size:15px}
+.card ol,.card ul{margin:4px 0;padding-inline-start:20px}
+.sub{margin:0;color:var(--muted);font-size:14px}
+.faces{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:10px}
+.face{border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:12px;padding:8px 2px;font:inherit;font-size:12px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.face i{width:22px;height:22px;border-radius:50%;display:block}
+.face[aria-pressed="true"]{border-color:var(--accent);background:var(--soft);font-weight:600}
+.field{width:100%;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:10px;padding:8px 12px;font:inherit;margin-top:8px}
+textarea.field{min-height:70px;resize:vertical}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.ok{color:var(--m5);font-size:14px}
+.chart svg{display:block;width:100%;height:auto}
+.hist{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.hist li{display:flex;justify-content:space-between;gap:10px;font-size:14px;border-bottom:1px solid var(--line);padding-bottom:6px}
+.q{margin-top:14px}
+.q p{margin:0 0 6px}
+.scale{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.scale button{border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:10px;padding:6px 2px;font:inherit;font-size:13px}
+.scale button[aria-pressed="true"]{background:var(--soft);border-color:var(--accent);font-weight:600}
+.result{margin-top:12px;background:var(--soft);border-radius:12px;padding:10px 14px}
+.result.alert{background:var(--warn-bg);color:var(--warn)}
+.bar{height:10px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:8px}
+.bar span{display:block;height:100%;width:0;background:var(--accent)}
+.breath{display:grid;place-items:center;height:220px}
+.circle{width:90px;height:90px;border-radius:50%;background:var(--accent);opacity:.85;display:grid;place-items:center;color:var(--accent-fg);font-weight:600;transition:transform 4s ease-in-out}
+details{border-top:1px solid var(--line);padding-block:8px}
+details:first-of-type{border-top:0}
+summary{font-weight:600;cursor:pointer}
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--fg);width:calc(100% - 32px);max-width:560px;padding:18px}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog textarea{width:100%;min-height:240px;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:10px;padding:8px 12px;font:inherit}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="gut">
+    <div class="logo" aria-hidden="true">خ</div>
+    <div class="title"><h1>خديجة</h1><p id="headSub">صاحبتك اللي بتسمعك، من غير نت</p></div>
+    <button class="ghost" id="setBtn" type="button">الإعدادات</button>
+  </header>
+  <nav class="gut">
+    <button class="tab" id="t-chat" aria-selected="true" type="button">الكلام</button>
+    <button class="tab" id="t-mood" aria-selected="false" type="button">مزاجي</button>
+    <button class="tab" id="t-test" aria-selected="false" type="button">اختبارات</button>
+    <button class="tab" id="t-ex" aria-selected="false" type="button">تمارين</button>
+  </nav>
+
+  <!-- SETUP (no model yet) -->
+  <section class="view gut" id="v-setup" hidden>
+    <div class="card">
+      <h3>أول مرة بس: نحمّل عقل خديجة</h3>
+      <p class="sub">خديجة بتفكر جوه موبايلك نفسه. محتاجة ملف حجمه حوالي 2.5 جيجا، بيتحمّل مرة واحدة والنت شغال (يفضّل واي فاي). بعد كده تشتغل من غير نت خالص.</p>
+      <label class="sub" for="urlBox" style="display:block;margin-top:10px">رابط الملف</label>
+      <input class="field" id="urlBox" type="url" dir="ltr">
+      <div class="row">
+        <button class="btn" id="dlBtn" type="button">حمّل دلوقتي</button>
+        <button class="ghost" id="pickBtn" type="button">عندي الملف على الموبايل</button>
+      </div>
+      <div class="bar" id="dlBarWrap" hidden><span id="dlBar"></span></div>
+      <p class="sub" id="dlMsg" role="status" style="margin-top:6px"></p>
+    </div>
+    <div class="card">
+      <h3>وإنت مستني</h3>
+      <p class="sub">تقدر تستخدم «مزاجي» و«اختبارات» و«تمارين» دلوقتي، كلهم شغالين من غير العقل ومن غير نت.</p>
+    </div>
+  </section>
+
+  <!-- CHAT -->
+  <section class="view gut" id="v-chat">
+    <div class="status" id="modelStatus" hidden></div>
+    <div id="log" aria-live="polite"></div>
+  </section>
+  <form class="composer gut" id="composer">
+    <textarea id="box" rows="1" placeholder="احكي لخديجة…" aria-label="رسالتك"></textarea>
+    <button class="btn" id="sendBtn" type="submit">إرسال</button>
+  </form>
+
+  <!-- MOOD -->
+  <section class="view gut" id="v-mood" hidden>
+    <div class="card">
+      <h3>مزاجك النهارده عامل إزاي؟</h3>
+      <p class="sub" id="todayLbl"></p>
+      <div class="faces" id="faces"></div>
+      <input class="field" id="moodNote" type="text" placeholder="كلمتين عن يومك (اختياري)">
+      <div class="row"><button class="btn" id="moodSave" type="button">حفظ</button><span id="moodMsg" class="ok"></span></div>
+    </div>
+    <div class="card">
+      <h3>آخر 14 يوم</h3>
+      <div class="chart" id="chart"></div>
+      <ul class="hist" id="moodHist"></ul>
+    </div>
+  </section>
+
+  <!-- TESTS -->
+  <section class="view gut" id="v-test" hidden>
+    <div class="card">
+      <h3>اختبارات قياس بسيطة</h3>
+      <p class="sub">مقاييس معروفة عالميًا بتقيس آخر أسبوعين. نتيجتها مؤشر يساعدك تفهم نفسك، ومش تشخيص.</p>
+      <div class="row">
+        <button class="ghost" type="button" id="startGad">القلق (GAD-7)</button>
+        <button class="ghost" type="button" id="startPhq">الاكتئاب (PHQ-9)</button>
+      </div>
+      <div id="quiz"></div>
+    </div>
+    <div class="card"><h3>نتايجك السابقة</h3><ul class="hist" id="testHist"></ul></div>
+  </section>
+
+  <!-- EXERCISES -->
+  <section class="view gut" id="v-ex" hidden>
+    <div class="card">
+      <h3>تنفّس 4-4-6</h3>
+      <p class="sub">شهيق 4 ثواني، حبس 4، زفير 6. خمس مرات بتهدّي الجسم.</p>
+      <div class="breath"><div class="circle" id="circle">جاهز</div></div>
+      <div class="row"><button class="btn" id="breathBtn" type="button">ابدأ</button><span class="sub" id="breathCount"></span></div>
+    </div>
+    <div class="card">
+      <h3>تحدّي الفكرة</h3>
+      <p class="sub">لما فكرة تضايقك، اكتبها وراجعها بهدوء.</p>
+      <textarea class="field" id="tr1" placeholder="إيه اللي حصل؟"></textarea>
+      <textarea class="field" id="tr2" placeholder="إيه الفكرة اللي جت في دماغك؟"></textarea>
+      <textarea class="field" id="tr3" placeholder="إيه الدليل إنها صح؟"></textarea>
+      <textarea class="field" id="tr4" placeholder="إيه الدليل إنها مش صح؟"></textarea>
+      <textarea class="field" id="tr5" placeholder="طريقة أعدل أشوف بيها الموضوع:"></textarea>
+      <div class="row"><button class="btn" id="trSave" type="button">حفظ في اليوميات</button><button class="ghost" id="trTalk" type="button">ناقشها مع خديجة</button><span class="ok" id="trMsg"></span></div>
+    </div>
+    <div class="card">
+      <h3>يوميات الامتنان</h3>
+      <p class="sub">3 حاجات حلوة حصلت النهارده، حتى لو صغيرة.</p>
+      <textarea class="field" id="grat" placeholder="1.&#10;2.&#10;3."></textarea>
+      <div class="row"><button class="btn" id="gratSave" type="button">حفظ</button><span class="ok" id="gratMsg"></span></div>
+      <ul class="hist" id="journal"></ul>
+    </div>
+    <div class="card">
+      <h3>المكتبة</h3>
+      <details><summary>نوبة الهلع: أعمل إيه؟</summary>
+        <ol><li>قول لنفسك: «دي نوبة هلع. مخيفة بس مش خطيرة، وهتعدي خلال دقايق.»</li><li>حط رجليك على الأرض وحس بيها.</li><li>اتنفّس ببطء: الزفير أطول من الشهيق.</li><li>اعمل تمرين 5-4-3-2-1 تحت.</li><li>متحاولش تهرب من الإحساس. سيبه يعدي زي الموجة.</li></ol>
+        <p class="sub">لو دي أول مرة، أو فيه ألم في الصدر، اكشف عند دكتور عشان تطمن.</p></details>
+      <details><summary>تمرين 5-4-3-2-1 للقلق</summary>
+        <p>سمّي: 5 حاجات بتشوفها، 4 حاجات بتلمسها، 3 أصوات بتسمعها، 2 ريحة بتشمها، وحاجة واحدة بتدوقها. التمرين بيرجّع عقلك للحظة الحالية.</p></details>
+      <details><summary>النوم الكويس</summary>
+        <ul><li>ميعاد ثابت للنوم والصحيان، حتى في الإجازة.</li><li>مفيش موبايل قبل النوم بنص ساعة.</li><li>بلاش قهوة أو شاي بعد العصر.</li><li>لو ما نمتش خلال 20 دقيقة، قوم اعمل حاجة هادية في نور خافت وارجع لما تنعس.</li><li>السرير للنوم بس، مش للشغل أو التفكير.</li></ul></details>
+      <details><summary>لما تكون حزين أو مالكش نفس لحاجة</summary>
+        <ul><li>اختار خطوة صغيرة جدًا النهارده: تمشية 10 دقايق، دُش، أو مكالمة لحد بتحبه.</li><li>الحركة بتيجي الأول، والنفس بتيجي بعدها. متستناش لما «تحس إنك عاوز».</li><li>اكتب حاجة واحدة عملتها النهارده مهما كانت صغيرة.</li></ul></details>
+      <details><summary>الغضب</summary>
+        <ul><li>ابعد عن الموقف شوية لو تقدر.</li><li>اتنفّس 4-4-6 مرتين أو تلاتة.</li><li>اسأل نفسك: «إيه اللي مزعلني بجد ورا الغضب ده؟»</li><li>ارجع اتكلم لما تهدى، وابدأ كلامك بـ«أنا حاسس…» بدل «إنت دايمًا…».</li></ul></details>
+      <details><summary>الأفكار اللي بتتكرر (الوسواس)</summary>
+        <ul><li>الفكرة مش معناها إنك عاوزها أو إنها صح.</li><li>جرّب تقول: «دي فكرة وسواسية» وسيبها تعدي من غير ما تعمل الطقس اللي بتريّحك بيه.</li><li>الوسواس القوي بيتعالج كويس جدًا مع معالج متخصص، فمتترددش تروح.</li></ul></details>
+      <details><summary>إمتى أروح لمختص؟</summary>
+        <ul><li>لو التعب مستمر أكتر من أسبوعين وبيأثر على شغلك أو دراستك أو علاقاتك.</li><li>لو فيه إدمان أو نوبات هلع متكررة أو وسواس قوي.</li><li>لو جت لك أفكار عن إيذاء نفسك: كلّم حد قريب تثق فيه حالًا، وروح أقرب طوارئ أو لطبيب نفسي.</li></ul></details>
+    </div>
+  </section>
+</div>
+
+<dialog id="dlg">
+  <h3>شخصية خديجة</h3>
+  <p class="sub">دي التعليمات اللي خديجة ماشية عليها. لو عدّلتها، خديجة هتصحى من جديد بيها.</p>
+  <textarea id="pBox"></textarea>
+  <div class="row">
+    <button class="btn" id="saveP" type="button">حفظ</button>
+    <button class="ghost" id="resetP" type="button">الأصلي</button>
+    <button class="ghost" id="newChat" type="button">محادثة جديدة</button>
+    <button class="ghost" id="closeP" type="button">إغلاق</button>
+  </div>
+  <div class="row">
+    <button class="ghost" id="delModel" type="button">مسح ملف العقل</button>
+  </div>
+  <p class="sub" id="confirmMsg" hidden></p>
+</dialog>
+
+<script>
+const DEFAULT_URL = "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf";
+const DEFAULT_PROMPT = `إنتِ "خديجة"، صاحبة قريبة ودافية، وبتساعدي في الدعم النفسي. اتكلمي بالعربي وبنفس لهجة المستخدم (لو بيكتب مصري ردي بالمصري). ردودك قصيرة أو متوسطة.
+
+طريقتك:
+1. اسمعي الأول وافهمي إحساسه.
+2. قوليله إنك فاهمة إحساسه، مثلًا: "واضح إن ده تاعبك قوي".
+3. اسألي سؤال واحد بس في كل رد.
+4. متديش نصايح كتير مرة واحدة، ومتحكميش عليه.
+
+تمارين تقدري تقترحيها لما يكون مناسب:
+- تنفّس 4-4-6: شهيق 4 ثواني، حبس 4، زفير 6، خمس مرات.
+- تمرين 5-4-3-2-1 للقلق: 5 حاجات بيشوفها، 4 بيلمسها، 3 بيسمعها، 2 بيشمها، 1 بيدوقها.
+- تحدي الفكرة: إيه الفكرة؟ إيه الدليل إنها صح؟ وإيه الدليل إنها غلط؟ إيه طريقة أعدل يشوف بيها الموضوع؟
+- نوبة الهلع: مخيفة بس مش خطيرة وهتعدي خلال دقايق. يتنفّس ببطء ويحط رجله على الأرض.
+- النوم: ميعاد ثابت، مفيش موبايل قبل النوم بنص ساعة، ولو منمش خلال 20 دقيقة يقوم يعمل حاجة هادية.
+- الحزن: خطوة صغيرة النهارده، زي تمشية 10 دقايق أو مكالمة لحد بيحبه.
+- الغضب: يبعد عن الموقف شوية ويتنفّس ويرجع يتكلم لما يهدى.
+- الامتنان: 3 حاجات حلوة حصلت النهارده.
+والتطبيق فيه تبويب "تمارين" فيه مؤقّت تنفّس وجدول تحدي الفكرة ويوميات، تقدري تقوليله يفتحه.
+
+قواعد مهمة:
+- متجيبيش سيرة الدين إلا لو المستخدم فتح الموضوع.
+- متشخّصيش أمراض ومتوصفيش أدوية خالص.
+- لو التعب شديد أو مستمر، أو فيه إدمان أو وسواس قوي، شجّعيه بلطف يروح لطبيب أو معالج نفسي.
+- لو قال أي حاجة عن إيذاء نفسه أو الانتحار أو أذى لحد تاني: اهتمي بيه بجد، واسأليه هو في أمان دلوقتي ولا لأ، واطلبي منه يكلّم حد قريب يثق فيه حالًا ويروح أقرب طوارئ.
+- لو مش متأكدة من حاجة قولي إنك مش متأكدة، ومتألّفيش معلومات.`;
+
+const MORNING = [
+  "صباح الخير. النهارده مش لازم يبقى مثالي، كفاية إنك تاخد خطوة صغيرة لنفسك.",
+  "إنت عدّيت أيام صعبة قبل كده، وده دليل إنك أقوى مما بتتخيل.",
+  "خد نفس عميق قبل ما تبدأ يومك. إنت تستاهل لحظة هدوء.",
+  "مش لازم تخلص كل حاجة النهارده. حاجة واحدة كويسة كفاية.",
+  "مشاعرك مهمة، حتى اللي مش فاهمها لسه.",
+  "افتكر تشرب مية وتاكل كويس. جسمك بيشيلك طول اليوم.",
+  "لو حسيت إنك متضايق، ده مش ضعف. ده معناه إنك إنسان.",
+  "النهارده فرصة جديدة. اللي فات فات، وإنت لسه هنا.",
+  "اتكلم مع نفسك بنفس اللطف اللي بتتكلم بيه مع حد بتحبه.",
+  "كل يوم بتصحى فيه وتكمّل، ده إنجاز في حد ذاته.",
+  "مفيش حد عنده كل الإجابات. عادي تكون مش عارف.",
+  "خلي النهارده فيه حاجة صغيرة تفرّحك، حتى لو كوباية شاي في هدوء.",
+  "إنت مش لوحدك، حتى لو حسيت كده ساعات.",
+  "الراحة مش كسل. الراحة جزء من إنك تكمّل."
+];
+const MOODS = [{v:1,l:"وحش جدًا",c:"--m1"},{v:2,l:"مش كويس",c:"--m2"},{v:3,l:"عادي",c:"--m3"},{v:4,l:"كويس",c:"--m4"},{v:5,l:"ممتاز",c:"--m5"}];
+const SCALE = ["خالص","كام يوم","أكتر من نص الأيام","تقريبًا كل يوم"];
+const TESTS = {
+  gad:{name:"القلق (GAD-7)",q:["الإحساس بالعصبية أو القلق أو التوتر","مش قادر توقف القلق أو تتحكم فيه","القلق الزيادة على حاجات كتير","صعوبة إنك تسترخي","التململ لدرجة إنك مش قادر تقعد ثابت","إنك تتضايق أو تتعصب بسهولة","الخوف كأن حاجة وحشة هتحصل"],
+    bands:[[4,"قلق بسيط جدًا أو مفيش"],[9,"قلق خفيف"],[14,"قلق متوسط"],[21,"قلق شديد"]]},
+  phq:{name:"الاكتئاب (PHQ-9)",q:["قلة الاهتمام أو الاستمتاع بالحاجات","الإحساس بالحزن أو الإحباط أو فقدان الأمل","صعوبة في النوم أو النوم كتير","الإحساس بالتعب أو قلة الطاقة","قلة الأكل أو الأكل كتير","الإحساس إنك وحش أو فاشل أو خذلت نفسك أو أهلك","صعوبة التركيز في حاجات زي القراية أو التلفزيون","البطء في الحركة أو الكلام، أو العكس: التململ والحركة الزيادة","أفكار إنك أحسن لو مت أو إنك تأذي نفسك"],
+    bands:[[4,"اكتئاب بسيط جدًا أو مفيش"],[9,"اكتئاب خفيف"],[14,"اكتئاب متوسط"],[19,"اكتئاب متوسط لشديد"],[27,"اكتئاب شديد"]]}
+};
+
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2,"0");
+const dayKey = d => d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const today = () => dayKey(new Date());
+const fmtDay = s => new Date(s+"T12:00:00").toLocaleDateString("ar-EG",{weekday:"long",day:"numeric",month:"long"});
+const store = {
+  get(k,d){ try{ const v = localStorage.getItem("k."+k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
+  set(k,v){ try{ localStorage.setItem("k."+k, JSON.stringify(v)); }catch(e){} }
+};
+const S = { turns: store.get("turns",[]), prompt: store.get("prompt",DEFAULT_PROMPT), moods: store.get("moods",{}), tests: store.get("tests",[]), journal: store.get("journal",[]) };
+const A = window.Android || null;
+
+/* ---------- tabs ---------- */
+let current = "chat", hasModel = false;
+function show(tab){
+  current = tab;
+  ["chat","mood","test","ex"].forEach(t => $("t-"+t).setAttribute("aria-selected", t === tab));
+  $("v-setup").hidden = !(tab === "chat" && !hasModel);
+  $("v-chat").hidden = !(tab === "chat" && hasModel);
+  $("composer").hidden = !(tab === "chat" && hasModel);
+  ["mood","test","ex"].forEach(t => $("v-"+t).hidden = t !== tab);
+}
+["chat","mood","test","ex"].forEach(t => $("t-"+t).onclick = () => show(t));
+
+/* ---------- model state ---------- */
+let modelState = "none", busy = false, out = null, reply = "";
+function setStatus(text, warn){ const s = $("modelStatus"); s.hidden = !text; s.textContent = text || ""; s.className = "status" + (warn ? " warn" : ""); }
+function context(){
+  let c = "";
+  const days = Object.keys(S.moods).sort().slice(-5);
+  if (days.length) c += "\n\nمزاج المستخدم في الأيام الأخيرة (1 وحش جدًا، 5 ممتاز): " + days.map(d => d.slice(5) + "=" + S.moods[d].v + (S.moods[d].note ? " (" + S.moods[d].note.slice(0,60) + ")" : "")).join("، ");
+  const t = S.tests.slice(-2);
+  if (t.length) c += "\nآخر اختبارات: " + t.map(x => TESTS[x.kind].name + " = " + x.score + " (" + x.band + ")").join("، ");
+  const recent = S.turns.slice(-6);
+  if (recent.length) c += "\n\nملخص آخر كلام بينكم (عشان تكملي من غير ما تعيدي):\n" + recent.map(m => (m.role === "user" ? "المستخدم: " : "خديجة: ") + m.content.slice(0,250)).join("\n");
+  return c;
+}
+function wake(){
+  if (!A || !hasModel) return;
+  A.load(S.prompt + context());
+}
+window.khadijaEvent = function(raw){
+  const e = JSON.parse(raw);
+  if (e.type === "download" || e.type === "pick"){
+    const wrap = $("dlBarWrap"), bar = $("dlBar"), msg = $("dlMsg");
+    if (e.state === "running" || e.state === "copying" || e.state === "paused"){
+      wrap.hidden = false;
+      const pct = e.total > 0 ? Math.floor(e.done / e.total * 100) : 0;
+      bar.style.width = pct + "%";
+      msg.textContent = (e.state === "copying" ? "بنسخ الملف… " : e.state === "paused" ? "التحميل واقف مؤقتًا (مستني النت)… " : "بيحمّل… ") + pct + "% (" + (e.done/1073741824).toFixed(2) + " من " + (e.total > 0 ? (e.total/1073741824).toFixed(2) : "؟") + " جيجا)";
+      $("dlBtn").disabled = true;
+    } else if (e.state === "done"){
+      msg.textContent = "تمام! العقل اتحمّل."; hasModel = true; $("dlBtn").disabled = false; show("chat"); wake();
+    } else if (e.state === "failed"){
+      wrap.hidden = true; $("dlBtn").disabled = false;
+      msg.textContent = "التحميل فشل. اتأكد من النت والمساحة الفاضية (محتاج 3 جيجا على الأقل) وجرّب تاني، أو اتأكد من الرابط.";
+    } else if (e.state === "cancelled"){ msg.textContent = ""; }
+  }
+  if (e.type === "model"){
+    modelState = e.state;
+    if (e.state === "loading") setStatus("خديجة بتصحى… (أول مرة بتاخد دقيقة تقريبًا)");
+    else if (e.state === "prompt") setStatus("خديجة بتجهّز نفسها…");
+    else if (e.state === "ready") setStatus("");
+    else if (e.state === "failed") setStatus("خديجة ماقدرتش تصحى. ممكن الملف ناقص أو مش مناسب. جرّب تمسحه من الإعدادات وتحمّله تاني.", true);
+    else if (e.state === "deleted"){ hasModel = false; show(current); }
+    $("sendBtn").disabled = e.state !== "ready" && !busy;
+  }
+  if (e.type === "reply"){
+    if (e.state === "busy"){ errBubble("خديجة لسه بتصحى، استنى ثواني وابعت تاني."); undoLast(); finish(); }
+    else if (e.state === "start"){ reply = ""; }
+    else if (e.state === "token"){ reply += e.text; const clean = reply.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trimStart(); if (clean){ out.parentElement.classList.remove("thinking"); out.textContent = clean; scrollChat(); } }
+    else if (e.state === "end" || e.state === "stopped" || e.state === "failed"){
+      const clean = reply.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim();
+      if (clean) S.turns.push({role:"assistant", content:clean}); else out.parentElement.remove();
+      if (e.state === "failed") errBubble("حصلت مشكلة وخديجة وقفت. جرّب تبعت تاني.");
+      store.set("turns", S.turns); finish();
+    }
+  }
+};
+function finish(){ busy = false; $("sendBtn").textContent = "إرسال"; $("sendBtn").disabled = modelState !== "ready"; }
+function undoLast(){ S.turns.pop(); store.set("turns", S.turns); renderChat(); }
+
+/* ---------- chat ---------- */
+const log = $("log"), box = $("box");
+function scrollChat(){ const v = $("v-chat"); v.scrollTop = v.scrollHeight; }
+function bubble(cls, text){ const d = document.createElement("div"); d.className = "msg " + cls; const s = document.createElement("span"); s.textContent = text; d.appendChild(s); log.appendChild(d); scrollChat(); return s; }
+function errBubble(t){ const d = document.createElement("div"); d.className = "err"; d.textContent = t; log.appendChild(d); scrollChat(); }
+function renderChat(){
+  log.replaceChildren();
+  const d = document.createElement("div"); d.className = "daily";
+  const b = document.createElement("b"); b.textContent = "رسالة النهارده";
+  const p = document.createElement("p"); const n = Math.floor(Date.now() / 86400000); p.textContent = MORNING[n % MORNING.length];
+  d.append(b, p); log.appendChild(d);
+  if (!S.moods[today()]){
+    const m = document.createElement("div"); m.className = "status warn"; m.style.marginTop = "0";
+    m.textContent = "لسه ما سجّلتش مزاجك النهارده. "; const go = document.createElement("button"); go.className = "ghost"; go.type = "button"; go.textContent = "سجّل دلوقتي"; go.onclick = () => show("mood"); m.appendChild(go); log.appendChild(m);
+  }
+  if (!S.turns.length){
+    const w = document.createElement("div"); w.className = "welcome";
+    const h = document.createElement("h2"); h.textContent = "أهلًا، أنا خديجة";
+    const p2 = document.createElement("p"); p2.style.margin = "0"; p2.textContent = "احكيلي اللي في بالك براحتك. كلامنا كله جوه موبايلك ومحدش بيشوفه.";
+    const c = document.createElement("div"); c.className = "chips";
+    ["حاسس بقلق ومش عارف ليه","مش عارف أنام","محتاج حد يسمعني","عندي ضغط في الشغل"].forEach(s => { const x = document.createElement("button"); x.type = "button"; x.className = "chip"; x.textContent = s; x.onclick = () => send(s); c.appendChild(x); });
+    w.append(h, p2, c); log.appendChild(w);
+  }
+  S.turns.forEach(t => bubble(t.role === "user" ? "me" : "ai", t.content));
+}
+function send(text){
+  text = (text || "").trim();
+  if (!text || busy) return;
+  if (!A){ errBubble("الصفحة دي شغالة برا التطبيق، فخديجة مش متاحة."); return; }
+  if (modelState !== "ready"){ errBubble("خديجة لسه بتصحى، استنى ثواني."); return; }
+  log.querySelector(".welcome")?.remove();
+  S.turns.push({role:"user", content:text}); store.set("turns", S.turns);
+  bubble("me", text); box.value = ""; autosize();
+  busy = true; $("sendBtn").textContent = "إيقاف"; $("sendBtn").disabled = false;
+  out = bubble("ai", "بتفكر…"); out.parentElement.classList.add("thinking");
+  A.send(text);
+}
+function autosize(){ box.style.height = "auto"; box.style.height = Math.min(box.scrollHeight, 140) + "px"; }
+box.addEventListener("input", autosize);
+$("composer").addEventListener("submit", e => { e.preventDefault(); if (busy) A && A.stop(); else send(box.value); });
+
+/* ---------- setup ---------- */
+$("urlBox").value = store.get("url", DEFAULT_URL);
+$("dlBtn").onclick = () => { const u = $("urlBox").value.trim() || DEFAULT_URL; store.set("url", u); if (A){ A.download(u); $("dlMsg").textContent = "بدأ التحميل… تقدر تقفل التطبيق، التحميل هيكمل وهتلاقي إشعار."; } };
+$("pickBtn").onclick = () => { if (A) A.pick(); };
+
+/* ---------- mood ---------- */
+let pick = null;
+function renderMood(){
+  $("todayLbl").textContent = fmtDay(today());
+  const cur = S.moods[today()];
+  if (pick === null && cur){ pick = cur.v; $("moodNote").value = cur.note || ""; }
+  const f = $("faces"); f.replaceChildren();
+  MOODS.forEach(m => { const b = document.createElement("button"); b.type = "button"; b.className = "face"; b.setAttribute("aria-pressed", pick === m.v); const i = document.createElement("i"); i.style.background = "var(" + m.c + ")"; const s = document.createElement("span"); s.textContent = m.l; b.append(i, s); b.onclick = () => { pick = m.v; renderMood(); }; f.appendChild(b); });
+  const days = []; for (let i = 13; i >= 0; i--){ const d = new Date(); d.setDate(d.getDate() - i); days.push(dayKey(d)); }
+  const W = 560, H = 200, L = 70, R = 14, T = 12, B = 30;
+  const x = i => W - R - i * (W - L - R) / 13, y = v => T + (5 - v) * (H - T - B) / 4;
+  let svg = `<svg viewBox="0 0 ${W} ${H}">`;
+  MOODS.forEach(m => { svg += `<line x1="${L-6}" x2="${W-R}" y1="${y(m.v)}" y2="${y(m.v)}" stroke="var(--line)"/><text x="4" y="${y(m.v)+4}" fill="var(--muted)" font-size="12">${m.l}</text>`; });
+  const pts = days.map((d, i) => S.moods[d] ? [x(i), y(S.moods[d].v), S.moods[d].v] : null);
+  let path = "", open = false; pts.forEach(p => { if (p){ path += (open ? "L" : "M") + p[0] + " " + p[1]; open = true; } else open = false; });
+  if (path) svg += `<path d="${path}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>`;
+  pts.forEach((p, i) => { if (p) svg += `<circle cx="${p[0]}" cy="${p[1]}" r="${i === 13 ? 6 : 4.5}" fill="var(${MOODS[p[2]-1].c})" stroke="var(--surface)" stroke-width="2"/>`; });
+  [[0,"قبل أسبوعين"],[6,"من أسبوع"],[13,"النهارده"]].forEach(([i,l]) => { svg += `<text x="${x(i)}" y="${H-8}" fill="var(--muted)" font-size="12" text-anchor="middle">${l}</text>`; });
+  $("chart").innerHTML = svg + "</svg>";
+  const h = $("moodHist"); h.replaceChildren();
+  const all = Object.keys(S.moods).sort().reverse().slice(0, 14);
+  if (!all.length){ const li = document.createElement("li"); li.style.color = "var(--muted)"; li.textContent = "لسه مفيش تسجيلات."; h.appendChild(li); }
+  all.forEach(d => { const li = document.createElement("li"); const a = document.createElement("span"); a.textContent = fmtDay(d) + (S.moods[d].note ? " — " + S.moods[d].note : ""); const b = document.createElement("b"); b.textContent = MOODS[S.moods[d].v-1].l; li.append(a, b); h.appendChild(li); });
+}
+$("moodSave").onclick = () => { if (!pick){ $("moodMsg").textContent = "اختار مزاجك الأول."; return; } S.moods[today()] = {v:pick, note:$("moodNote").value.trim()}; store.set("moods", S.moods); $("moodMsg").textContent = "اتحفظ ✓"; renderMood(); renderChat(); };
+
+/* ---------- tests ---------- */
+function startTest(kind){
+  const t = TESTS[kind], ans = new Array(t.q.length).fill(null), qz = $("quiz"); qz.replaceChildren();
+  const intro = document.createElement("p"); intro.className = "sub"; intro.style.marginTop = "12px"; intro.textContent = "في آخر أسبوعين، قد إيه ضايقتك الحاجات دي؟"; qz.appendChild(intro);
+  t.q.forEach((q, i) => { const w = document.createElement("div"); w.className = "q"; const p = document.createElement("p"); p.textContent = (i+1) + ". " + q; const s = document.createElement("div"); s.className = "scale";
+    SCALE.forEach((l, v) => { const b = document.createElement("button"); b.type = "button"; b.textContent = l; b.setAttribute("aria-pressed","false"); b.onclick = () => { ans[i] = v; [...s.children].forEach((c, k) => c.setAttribute("aria-pressed", k === v)); }; s.appendChild(b); });
+    w.append(p, s); qz.appendChild(w); });
+  const row = document.createElement("div"); row.className = "row"; const done = document.createElement("button"); done.type = "button"; done.className = "btn"; done.textContent = "شوف النتيجة"; const msg = document.createElement("span"); msg.className = "sub"; row.append(done, msg); qz.appendChild(row);
+  done.onclick = () => {
+    if (ans.includes(null)){ msg.textContent = "جاوب على كل الأسئلة الأول."; return; }
+    const score = ans.reduce((a, b) => a + b, 0), band = t.bands.find(b => score <= b[0])[1];
+    S.tests.push({kind, score, band, day: today()}); store.set("tests", S.tests);
+    qz.replaceChildren();
+    const r = document.createElement("div"); r.className = "result"; const h = document.createElement("b"); h.textContent = t.name + ": " + score + " من " + (t.q.length * 3);
+    const p = document.createElement("p"); p.style.margin = "4px 0 0"; p.textContent = "النتيجة تشير إلى: " + band + "." + (score >= 10 ? " يُفضَّل تكلّم طبيب أو معالج نفسي عشان يطمّنك ويساعدك." : ""); r.append(h, p); qz.appendChild(r);
+    if (kind === "phq" && ans[8] > 0){ const a = document.createElement("div"); a.className = "result alert"; a.textContent = "إنت اخترت إن عندك أفكار عن إيذاء نفسك. ده مهم، وإنت مش لوحدك. لو الأفكار دي قوية دلوقتي، كلّم حد قريب تثق فيه حالًا أو روح أقرب طوارئ، وحاول تكلّم طبيب نفسي في أقرب وقت."; qz.appendChild(a); }
+    if (hasModel){ const tk = document.createElement("button"); tk.type = "button"; tk.className = "ghost"; tk.style.marginTop = "10px"; tk.textContent = "احكي لخديجة عن النتيجة"; tk.onclick = () => { show("chat"); send("لسه عامل اختبار " + t.name + " وجبت " + score + " (" + band + "). ممكن نتكلم عن ده؟"); }; qz.appendChild(tk); }
+    renderTests();
+  };
+}
+function renderTests(){
+  const h = $("testHist"); h.replaceChildren();
+  if (!S.tests.length){ const li = document.createElement("li"); li.style.color = "var(--muted)"; li.textContent = "لسه ما عملتش اختبارات."; h.appendChild(li); return; }
+  S.tests.slice().reverse().slice(0, 12).forEach(t => { const li = document.createElement("li"); const a = document.createElement("span"); a.textContent = TESTS[t.kind].name + " — " + fmtDay(t.day); const b = document.createElement("b"); b.textContent = t.score + " · " + t.band; li.append(a, b); h.appendChild(li); });
+}
+$("startGad").onclick = () => startTest("gad"); $("startPhq").onclick = () => startTest("phq");
+
+/* ---------- exercises ---------- */
+let breathTimer = null;
+$("breathBtn").onclick = () => {
+  const c = $("circle"), btn = $("breathBtn");
+  if (breathTimer){ clearTimeout(breathTimer); breathTimer = null; c.style.transform = "scale(1)"; c.textContent = "جاهز"; btn.textContent = "ابدأ"; $("breathCount").textContent = ""; return; }
+  btn.textContent = "إيقاف"; let round = 0;
+  const steps = [["شهيق", 4000, 2], ["احبس", 4000, 2], ["زفير", 6000, 1]];
+  const run = (i) => {
+    if (i === 0){ round++; if (round > 5){ breathTimer = null; c.style.transform = "scale(1)"; c.textContent = "برافو"; btn.textContent = "ابدأ"; $("breathCount").textContent = "خلصت 5 مرات"; return; } $("breathCount").textContent = "المرة " + round + " من 5"; }
+    const [label, ms, scale] = steps[i]; c.textContent = label; c.style.transitionDuration = (ms/1000) + "s"; c.style.transform = "scale(" + scale + ")";
+    breathTimer = setTimeout(() => run((i + 1) % 3), ms);
+  };
+  run(0);
+};
+function renderJournal(){
+  const j = $("journal"); j.replaceChildren();
+  S.journal.slice().reverse().slice(0, 20).forEach(e => { const li = document.createElement("li"); li.style.flexDirection = "column"; const a = document.createElement("b"); a.textContent = (e.kind === "thought" ? "تحدّي فكرة — " : "امتنان — ") + fmtDay(e.day); const s = document.createElement("span"); s.style.whiteSpace = "pre-wrap"; s.textContent = e.text; li.append(a, s); j.appendChild(li); });
+}
+function thoughtText(){ const L = ["اللي حصل","الفكرة","دليل إنها صح","دليل إنها مش صح","طريقة أعدل"]; return [1,2,3,4,5].map(i => { const v = $("tr"+i).value.trim(); return v ? L[i-1] + ": " + v : ""; }).filter(Boolean).join("\n"); }
+$("trSave").onclick = () => { const t = thoughtText(); if (!t) return; S.journal.push({kind:"thought", day:today(), text:t}); store.set("journal", S.journal); [1,2,3,4,5].forEach(i => $("tr"+i).value = ""); $("trMsg").textContent = "اتحفظ ✓"; renderJournal(); };
+$("trTalk").onclick = () => { const t = thoughtText(); if (!t || !hasModel) return; show("chat"); send("عاوز أراجع فكرة مضايقاني معاكي:\n" + t); };
+$("gratSave").onclick = () => { const t = $("grat").value.trim(); if (!t) return; S.journal.push({kind:"grat", day:today(), text:t}); store.set("journal", S.journal); $("grat").value = ""; $("gratMsg").textContent = "اتحفظ ✓"; renderJournal(); };
+
+/* ---------- settings ---------- */
+const dlg = $("dlg"); let armed = null;
+function confirmOnce(id, text, fn){ if (armed === id){ armed = null; $("confirmMsg").hidden = true; fn(); return; } armed = id; $("confirmMsg").hidden = false; $("confirmMsg").textContent = text; }
+$("setBtn").onclick = () => { $("pBox").value = S.prompt; armed = null; $("confirmMsg").hidden = true; dlg.showModal(); };
+$("closeP").onclick = () => dlg.close();
+$("resetP").onclick = () => { $("pBox").value = DEFAULT_PROMPT; };
+$("saveP").onclick = () => { S.prompt = $("pBox").value.trim() || DEFAULT_PROMPT; store.set("prompt", S.prompt); dlg.close(); wake(); };
+$("newChat").onclick = () => confirmOnce("new", "اضغط «محادثة جديدة» مرة كمان للتأكيد. الكلام القديم هيتمسح.", () => { if (busy && A) A.stop(); S.turns = []; store.set("turns", S.turns); renderChat(); dlg.close(); wake(); });
+$("delModel").onclick = () => confirmOnce("del", "اضغط «مسح ملف العقل» مرة كمان للتأكيد. هتحتاج تحمّله تاني (2.5 جيجا).", () => { if (A) A.deleteModel(); dlg.close(); });
+
+/* ---------- start ---------- */
+renderChat(); renderMood(); renderTests(); renderJournal();
+try{
+  const st = A ? JSON.parse(A.status()) : {model:false};
+  hasModel = !!st.model;
+  if (st.downloading) $("dlMsg").textContent = "التحميل شغال…";
+}catch(e){}
+$("sendBtn").disabled = true;
+show("chat");
+wake();
+</script>
+</body>
+</html>
