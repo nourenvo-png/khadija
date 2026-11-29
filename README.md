@@ -19,6 +19,6 @@
 ## للمطوّرين
 - الواجهة كلها في `app/src/main/assets/index.html`.
 - الربط بالنموذج في `app/src/main/java/com/khadija/app/MainActivity.kt`.
-- وحدة `lib/` مأخوذة من مثال Android الرسمي في [llama.cpp](https://github.com/ggml-org/llama.cpp) (رخصة MIT، انظر `LICENSE-llama.cpp`)، و`llama.cpp/` نفسها submodule.
+- وحدة `lib/` مأخوذة من مثال Android الرسمي في [llama.cpp](https://github.com/ggml-org/llama.cpp) (رخصة MIT، انظر `LICENSE-llama.cpp`)، و`llama.cpp/` بتتنزّل وقت البناء على نسخة مثبّتة (شوف `.github/workflows/build.yml`).
 - كل push على `main` بيبني APK جديد أوتوماتيك وينزّله في Releases.
 - التوقيع: لو أضفت الـ secrets `KHADIJA_KEYSTORE_B64` و`KHADIJA_KEY_PASSWORD` في إعدادات المشروع، كل نسخة جديدة هتتثبّت فوق القديمة. من غيرهم كل بناء بيتوقّع بمفتاح مؤقت.
