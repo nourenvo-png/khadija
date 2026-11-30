@@ -56,4 +56,6 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime)
     implementation(libs.kotlinx.coroutines.android)
     testImplementation(libs.junit)
+    // Real org.json on the JVM (Android's copy is stubbed in unit tests)
+    testImplementation(libs.org.json)
 }

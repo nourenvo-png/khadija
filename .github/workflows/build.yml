@@ -40,7 +40,10 @@ jobs:
           log-accepted-android-sdk-licenses: false
           packages: platform-tools cmake;3.31.6 ndk;29.0.13113456
 
-      - name: Unit tests (safety filter)
+      - name: Proxy tests (no network, no keys)
+        run: node proxy/test.mjs
+
+      - name: Unit tests (safety filter, online provider)
         run: ./gradlew :app:testReleaseUnitTest --no-daemon
 
       - name: Signing key (optional secret)

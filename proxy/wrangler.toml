@@ -1,0 +1,13 @@
+name = "khadija-proxy"
+main = "src/index.js"
+compatibility_date = "2025-10-01"
+
+[vars]
+DAILY_LIMIT = "50"
+GEMINI_MODEL = "gemini-2.5-flash"
+
+# Create it once with: npx wrangler kv namespace create RATE
+# then paste the id it prints here.
+[[kv_namespaces]]
+binding = "RATE"
+id = "PASTE_KV_NAMESPACE_ID_HERE"

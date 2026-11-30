@@ -223,6 +223,14 @@ dialog textarea{width:100%;min-height:240px;border:1px solid var(--line);backgro
   <div class="row"><button class="ghost" id="crisisBack" type="button">رجوع للكلام مع خديجة</button></div>
 </div>
 
+<dialog id="consentDlg">
+  <h3>قبل ما نشغّل الأونلاين</h3>
+  <p><b>كلامك هيتبعت لسيرفر خارجي.</b> رسايلك مع خديجة هتروح لسيرفر المشروع، ومنه لخدمة Gemini من جوجل عشان ترد.</p>
+  <p>إحنا شغالين على الخطة المجانية من Gemini، وفيها <b>جوجل ممكن تستخدم الكلام ده لتحسين منتجاتها، وممكن حد عندهم يقرأه.</b> متكتبش حاجة مش عاوز حد غيرك يشوفها.</p>
+  <p class="sub">رسايل الخطر عمرها ما بتتبعت: فلتر الأمان بيشتغل على الموبايل الأول. وتقدر تقفل الأونلاين في أي وقت من الإعدادات.</p>
+  <div class="row"><button class="btn" id="consentYes" type="button">موافق، شغّله</button><button class="ghost" id="consentNo" type="button">لأ، خليني من غير نت</button></div>
+</dialog>
+
 <dialog id="dlg">
   <h3>شخصية خديجة</h3>
   <p class="sub">دي التعليمات اللي خديجة ماشية عليها. لو عدّلتها، خديجة هتصحى من جديد بيها.</p>
@@ -240,6 +248,11 @@ dialog textarea{width:100%;min-height:240px;border:1px solid var(--line);backgro
     <button class="ghost" id="newChat" type="button">محادثة جديدة</button>
     <button class="ghost" id="closeP" type="button">إغلاق</button>
   </div>
+  <h3 style="margin-top:16px">الوضع الأونلاين (اختياري)</h3>
+  <p class="sub">من غير نت هو الأساس. لو شغّلت الأونلاين، خديجة بترد من Gemini لحد الحد اليومي، ولما النت يقطع أو الحد يخلص بتكمّل من غير نت بنفس الكلام.</p>
+  <div class="row"><label class="sub"><input type="checkbox" id="onEnabled"> شغّل الأونلاين</label><span class="sub" id="onState"></span></div>
+  <input class="field" id="onUrl" type="url" dir="ltr" placeholder="https://khadija-proxy.<you>.workers.dev">
+  <input class="field" id="onToken" type="password" dir="ltr" placeholder="كود التطبيق (APP_TOKEN)" autocomplete="off">
   <div class="row">
     <button class="ghost" id="delModel" type="button">مسح ملف العقل</button>
   </div>
@@ -327,13 +340,15 @@ const persona = () => S.custom || defaultPrompt(S.profile || {});
 function hashStr(t){ let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return String(h); }
 
 /* ---------- tabs ---------- */
-let current = "chat", hasModel = false;
+let current = "chat", hasModel = false, online = {active:false};
+const chatUsable = () => hasModel || online.active;
+const canSend = () => modelState === "ready" || online.active;
 function show(tab){
   current = tab;
   ["chat","mood","test","ex"].forEach(t => $("t-"+t).setAttribute("aria-selected", t === tab));
-  $("v-setup").hidden = !(tab === "chat" && !hasModel);
-  $("v-chat").hidden = !(tab === "chat" && hasModel);
-  $("composer").hidden = !(tab === "chat" && hasModel);
+  $("v-setup").hidden = !(tab === "chat" && !chatUsable());
+  $("v-chat").hidden = !(tab === "chat" && chatUsable());
+  $("composer").hidden = !(tab === "chat" && chatUsable());
   ["mood","test","ex"].forEach(t => $("v-"+t).hidden = t !== tab);
 }
 ["chat","mood","test","ex"].forEach(t => $("t-"+t).onclick = () => show(t));
@@ -341,13 +356,13 @@ function show(tab){
 /* ---------- model state ---------- */
 let modelState = "none", busy = false, out = null, reply = "";
 function setStatus(text, warn){ const s = $("modelStatus"); s.hidden = !text; s.textContent = text || ""; s.className = "status" + (warn ? " warn" : ""); }
-function context(){
+function context(excludeLast){
   let c = "";
   const days = Object.keys(S.moods).sort().slice(-5);
   if (days.length) c += "\n\nمزاج المستخدم في الأيام الأخيرة (1 وحش جدًا، 5 ممتاز): " + days.map(d => d.slice(5) + "=" + S.moods[d].v + (S.moods[d].note ? " (" + S.moods[d].note.slice(0,60) + ")" : "")).join("، ");
   const t = S.tests.slice(-2);
   if (t.length) c += "\nآخر اختبارات: " + t.map(x => TESTS[x.kind].name + " = " + x.score + " (" + x.band + ")").join("، ");
-  const recent = S.turns.slice(-6);
+  const recent = (excludeLast ? S.turns.slice(0, -1) : S.turns).slice(-6);
   if (recent.length) c += "\n\nملخص آخر كلام بينكم (عشان تكملي من غير ما تعيدي):\n" + recent.map(m => (m.role === "user" ? "المستخدم: " : "خديجة: ") + m.content.slice(0,250)).join("\n");
   return c;
 }
@@ -381,7 +396,7 @@ window.khadijaEvent = function(raw){
     else if (e.state === "ready") setStatus("");
     else if (e.state === "failed") setStatus("خديجة ماقدرتش تصحى. ممكن الملف ناقص أو مش مناسب. جرّب تمسحه من الإعدادات وتحمّله تاني.", true);
     else if (e.state === "deleted"){ hasModel = false; show(current); }
-    $("sendBtn").disabled = e.state !== "ready" && !busy;
+    $("sendBtn").disabled = !canSend() && !busy;
   }
   if (e.type === "safety"){
     const high = e.level === "HIGH";
@@ -398,6 +413,14 @@ window.khadijaEvent = function(raw){
     else finish();
     return;
   }
+  if (e.type === "route"){ $("headSub").textContent = e.provider === "online" ? "أونلاين دلوقتي" : "من غير نت"; return; }
+  if (e.type === "fallback"){
+    const t = {QUOTA: "خلص الحد اليومي للأونلاين، هكمّل معاك من غير نت لحد بكره.", OFFLINE: "النت مش متاح، هكمّل معاك من غير نت.", AUTH: "إعدادات الأونلاين فيها مشكلة (الرابط أو الكود)، هكمّل من غير نت. راجعها من الإعدادات."}[e.reason] || "الأونلاين مش شغال دلوقتي، هكمّل من غير نت.";
+    const n = document.createElement("div"); n.className = "err"; n.textContent = t;
+    if (out && out.parentElement) log.insertBefore(n, out.parentElement); else log.appendChild(n);
+    if (e.reason === "QUOTA") refreshOnline();
+    return;
+  }
   if (e.type === "reply"){
     if (e.state === "busy"){ if (out && out.parentElement) out.parentElement.remove(); undoLast(); errBubble("خديجة لسه بتصحى، استنى ثواني وابعت تاني."); finish(); }
     else if (e.state === "start"){ reply = ""; }
@@ -405,12 +428,15 @@ window.khadijaEvent = function(raw){
     else if (e.state === "end" || e.state === "stopped" || e.state === "failed"){
       const clean = reply.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim();
       if (clean) S.turns.push({role:"assistant", content:clean}); else out.parentElement.remove();
-      if (e.state === "failed") errBubble("حصلت مشكلة وخديجة وقفت. جرّب تبعت تاني.");
+      if (e.state === "failed") errBubble(e.reason === "no_model" ? "مفيش نت ومفيش عقل متحمّل على الموبايل. حمّل العقل من شاشة البداية عشان أشتغل من غير نت." : "حصلت مشكلة وخديجة وقفت. جرّب تبعت تاني.");
+      if (e.state === "end" && e.sources && clean){
+        try{ const src = JSON.parse(e.sources); if (src.length){ const d = document.createElement("div"); d.className = "err"; d.style.alignSelf = "flex-end"; d.textContent = "المصادر: " + src.map(x => { try{ return new URL(x.url).hostname.replace(/^www\./, ""); }catch(_){ return x.title; } }).join("، "); log.appendChild(d); } }catch(_){}
+      }
       store.set("turns", S.turns); finish();
     }
   }
 };
-function finish(){ busy = false; $("sendBtn").textContent = "إرسال"; $("sendBtn").disabled = modelState !== "ready"; }
+function finish(){ busy = false; $("sendBtn").textContent = "إرسال"; $("sendBtn").disabled = !canSend(); }
 function undoLast(){ const last = S.turns[S.turns.length - 1]; if (last && last.role === "user"){ S.turns.pop(); store.set("turns", S.turns); } renderChat(); }
 
 /* ---------- crisis screen ---------- */
@@ -488,7 +514,9 @@ function send(text){
   bubble("me", text); box.value = ""; autosize();
   busy = true; $("sendBtn").textContent = "إيقاف"; $("sendBtn").disabled = false;
   out = bubble("ai", "بتفكر…"); out.parentElement.classList.add("thinking");
-  A.send(text);
+  const p = persona();
+  A.send(text, JSON.stringify({system: p + context(true), key: hashStr(p) + ":" + S.chatId,
+    history: S.turns.slice(-20).map(t => ({role: t.role, content: t.content}))}));
 }
 function autosize(){ box.style.height = "auto"; box.style.height = Math.min(box.scrollHeight, 140) + "px"; }
 box.addEventListener("input", autosize);
@@ -579,7 +607,7 @@ $("gratSave").onclick = () => { const t = $("grat").value.trim(); if (!t) return
 /* ---------- settings ---------- */
 const dlg = $("dlg"); let armed = null;
 function confirmOnce(id, text, fn){ if (armed === id){ armed = null; $("confirmMsg").hidden = true; fn(); return; } armed = id; $("confirmMsg").hidden = false; $("confirmMsg").textContent = text; }
-$("setBtn").onclick = () => { const pf = S.profile || {name:"", g:"m"}; $("pfName2").value = pf.name || ""; document.querySelectorAll('input[name="pfG"]').forEach(r => r.checked = r.value === pf.g); $("pBox").value = persona(); $("tcName").value = (S.contact && S.contact.name) || ""; $("tcNum").value = (S.contact && S.contact.number) || ""; armed = null; $("confirmMsg").hidden = true; dlg.showModal(); };
+$("setBtn").onclick = () => { const pf = S.profile || {name:"", g:"m"}; $("pfName2").value = pf.name || ""; document.querySelectorAll('input[name="pfG"]').forEach(r => r.checked = r.value === pf.g); $("pBox").value = persona(); fillOnline(); $("tcName").value = (S.contact && S.contact.name) || ""; $("tcNum").value = (S.contact && S.contact.number) || ""; armed = null; $("confirmMsg").hidden = true; dlg.showModal(); };
 $("closeP").onclick = () => dlg.close();
 $("resetP").onclick = () => { $("pBox").value = defaultPrompt(readProfile()); };
 function readProfile(){ const g = document.querySelector('input[name="pfG"]:checked'); return {name: $("pfName2").value.trim(), g: g ? g.value : "m"}; }
@@ -590,9 +618,31 @@ $("saveP").onclick = () => {
   S.contact = tn ? {name: $("tcName").value.trim(), number: tn} : null; store.set("contact", S.contact);
   S.custom = (txt && txt !== old && txt !== defaultPrompt(S.profile)) ? txt : ""; store.set("prompt2", S.custom);
   dlg.close(); renderChat(); wake();
+  if ($("onEnabled").checked && !online.consent) $("consentDlg").showModal();
+  else saveOnline($("onEnabled").checked ? !!online.consent : false);
 };
 $("newChat").onclick = () => confirmOnce("new", "اضغط «محادثة جديدة» مرة كمان للتأكيد. الكلام القديم هيتمسح.", () => { if (busy && A) A.stop(); S.turns = []; store.set("turns", S.turns); S.chatId++; store.set("chatId", S.chatId); renderChat(); dlg.close(); wake(); });
 $("delModel").onclick = () => confirmOnce("del", "اضغط «مسح ملف العقل» مرة كمان للتأكيد. هتحتاج تحمّله تاني (2.5 جيجا).", () => { if (A) A.deleteModel(); dlg.close(); });
+
+/* ---------- online settings ---------- */
+function refreshOnline(){
+  try{ online = A ? JSON.parse(A.getOnline()) : {active:false}; }catch(_){ online = {active:false}; }
+  $("headSub").textContent = online.active ? "أونلاين، ومن غير نت لو النت قطع" : "صاحبتك اللي بتسمعك، من غير نت";
+  $("sendBtn").disabled = !canSend() && !busy;
+  show(current);
+}
+function fillOnline(){
+  $("onEnabled").checked = !!online.enabled; $("onUrl").value = online.endpoint || ""; $("onToken").value = "";
+  $("onToken").placeholder = online.hasToken ? "الكود محفوظ (اكتب كود جديد لو عاوز تغيّره)" : "كود التطبيق (APP_TOKEN)";
+  $("onState").textContent = online.quotaToday ? "خلص حد النهارده" : (online.active ? "شغال" : "");
+}
+function saveOnline(consent){
+  if (!A) return;
+  A.setOnline(JSON.stringify({enabled: $("onEnabled").checked && consent, consent, endpoint: $("onUrl").value.trim(), token: $("onToken").value.trim()}));
+  refreshOnline();
+}
+$("consentYes").onclick = () => { $("consentDlg").close(); saveOnline(true); };
+$("consentNo").onclick = () => { $("consentDlg").close(); $("onEnabled").checked = false; saveOnline(false); };
 
 /* ---------- start ---------- */
 renderChat(); renderMood(); renderTests(); renderJournal();
@@ -602,6 +652,7 @@ try{
   if (st.downloading) $("dlMsg").textContent = "التحميل شغال…";
 }catch(e){}
 $("sendBtn").disabled = true;
+refreshOnline();
 show("chat");
 wake();
 </script>
