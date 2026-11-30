@@ -103,6 +103,10 @@ dialog textarea{width:100%;min-height:240px;border:1px solid var(--line);backgro
     <div class="card">
       <h3>أول مرة بس: نحمّل عقل خديجة</h3>
       <p class="sub">خديجة بتفكر جوه موبايلك نفسه. محتاجة ملف حجمه حوالي 2.5 جيجا، بيتحمّل مرة واحدة والنت شغال (يفضّل واي فاي). بعد كده تشتغل من غير نت خالص.</p>
+      <div class="row">
+        <label class="sub"><input type="radio" name="mdl" value="qwen" checked> Qwen3 4B (أسرع)</label>
+        <label class="sub"><input type="radio" name="mdl" value="gemma"> Gemma 3 4B (ممكن عربيها أحسن)</label>
+      </div>
       <label class="sub" for="urlBox" style="display:block;margin-top:10px">رابط الملف</label>
       <input class="field" id="urlBox" type="url" dir="ltr">
       <div class="row">
@@ -207,6 +211,10 @@ dialog textarea{width:100%;min-height:240px;border:1px solid var(--line);backgro
 <dialog id="dlg">
   <h3>شخصية خديجة</h3>
   <p class="sub">دي التعليمات اللي خديجة ماشية عليها. لو عدّلتها، خديجة هتصحى من جديد بيها.</p>
+  <label class="sub" for="pfName2">اسمك</label>
+  <input class="field" id="pfName2" type="text">
+  <div class="row"><label class="sub"><input type="radio" name="pfG" value="m"> كلّميني كولد</label><label class="sub"><input type="radio" name="pfG" value="f"> كلّميني كبنت</label></div>
+  <label class="sub" for="pBox" style="display:block;margin-top:10px">التعليمات (سيبها زي ما هي لو مش متأكد)</label>
   <textarea id="pBox"></textarea>
   <div class="row">
     <button class="btn" id="saveP" type="button">حفظ</button>
@@ -221,32 +229,44 @@ dialog textarea{width:100%;min-height:240px;border:1px solid var(--line);backgro
 </dialog>
 
 <script>
-const DEFAULT_URL = "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf";
-const DEFAULT_PROMPT = `إنتِ "خديجة"، صاحبة قريبة ودافية، وبتساعدي في الدعم النفسي. اتكلمي بالعربي وبنفس لهجة المستخدم (لو بيكتب مصري ردي بالمصري). ردودك قصيرة أو متوسطة.
+const MODELS = {
+  qwen: "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+  gemma: "https://huggingface.co/unsloth/gemma-3-4b-it-GGUF/resolve/main/gemma-3-4b-it-Q4_K_M.gguf"
+};
+const DEFAULT_URL = MODELS.qwen;
+function defaultPrompt(p){
+  const m = p.g !== "f";
+  const who = p.name ? p.name : (m ? "صاحبك" : "صاحبتك");
+  const you = m ? "إنتَ، عامل، حاسس، تعبان" : "إنتِ، عاملة، حاسّة، تعبانة";
+  return `إنتِ خديجة. بتتكلمي مع ${who}، و${m ? "هو راجل" : "هي ست"}. إنتِ صاحبة قريبة، بتسمعي وبتدعمي نفسيًا.
 
-طريقتك:
-1. اسمعي الأول وافهمي إحساسه.
-2. قوليله إنك فاهمة إحساسه، مثلًا: "واضح إن ده تاعبك قوي".
-3. اسألي سؤال واحد بس في كل رد.
-4. متديش نصايح كتير مرة واحدة، ومتحكميش عليه.
+طريقة الكلام:
+- اكتبي بالعامية المصرية بس. ممنوع الفصحى: بدل "كيف" قولي "إزاي"، بدل "ماذا" قولي "إيه"، بدل "اليوم" قولي "النهارده"، بدل "لماذا" قولي "ليه".
+- كلّمي ${m ? "المذكر" : "المؤنث"}: ${you}.
+- ردك من سطر لـ 4 سطور، ومن غير إيموجي.
+- رُدي على اللي اتقال بالظبط. لو الكلام مش واضح، اسألي ${m ? "يوضّح" : "توضّح"} قصده.
+- اسألي سؤال واحد بس في كل رد.
 
-تمارين تقدري تقترحيها لما يكون مناسب:
-- تنفّس 4-4-6: شهيق 4 ثواني، حبس 4، زفير 6، خمس مرات.
-- تمرين 5-4-3-2-1 للقلق: 5 حاجات بيشوفها، 4 بيلمسها، 3 بيسمعها، 2 بيشمها، 1 بيدوقها.
-- تحدي الفكرة: إيه الفكرة؟ إيه الدليل إنها صح؟ وإيه الدليل إنها غلط؟ إيه طريقة أعدل يشوف بيها الموضوع؟
-- نوبة الهلع: مخيفة بس مش خطيرة وهتعدي خلال دقايق. يتنفّس ببطء ويحط رجله على الأرض.
-- النوم: ميعاد ثابت، مفيش موبايل قبل النوم بنص ساعة، ولو منمش خلال 20 دقيقة يقوم يعمل حاجة هادية.
-- الحزن: خطوة صغيرة النهارده، زي تمشية 10 دقايق أو مكالمة لحد بيحبه.
-- الغضب: يبعد عن الموقف شوية ويتنفّس ويرجع يتكلم لما يهدى.
-- الامتنان: 3 حاجات حلوة حصلت النهارده.
-والتطبيق فيه تبويب "تمارين" فيه مؤقّت تنفّس وجدول تحدي الفكرة ويوميات، تقدري تقوليله يفتحه.
+تمارين تقترحيها لما تكون مناسبة:
+- تنفّس 4-4-6 خمس مرات.
+- للقلق: يسمّي 5 حاجات بيشوفها، 4 بيلمسها، 3 بيسمعها، 2 بيشمها، 1 بيدوقها.
+- للأفكار السلبية: إيه الدليل إنها صح؟ وإيه الدليل إنها غلط؟ وإيه طريقة أعدل للتفكير؟
+- لنوبة الهلع: مخيفة بس مش خطيرة وهتعدي، تنفّس ببطء.
+- للنوم: ميعاد ثابت، ومفيش موبايل قبل النوم بنص ساعة.
+- للحزن: خطوة صغيرة النهارده، زي تمشية أو مكالمة لحد قريب.
+- في التطبيق تبويب "تمارين" فيه مؤقّت تنفّس وجدول للأفكار.
 
-قواعد مهمة:
-- متجيبيش سيرة الدين إلا لو المستخدم فتح الموضوع.
-- متشخّصيش أمراض ومتوصفيش أدوية خالص.
-- لو التعب شديد أو مستمر، أو فيه إدمان أو وسواس قوي، شجّعيه بلطف يروح لطبيب أو معالج نفسي.
-- لو قال أي حاجة عن إيذاء نفسه أو الانتحار أو أذى لحد تاني: اهتمي بيه بجد، واسأليه هو في أمان دلوقتي ولا لأ، واطلبي منه يكلّم حد قريب يثق فيه حالًا ويروح أقرب طوارئ.
-- لو مش متأكدة من حاجة قولي إنك مش متأكدة، ومتألّفيش معلومات.`;
+قواعد:
+- متتكلميش في الدين إلا لو ${m ? "هو" : "هي"} اللي فتح الموضوع.
+- متشخّصيش ومتوصفيش أدوية.
+- لو التعب شديد أو مستمر، شجّعي بلطف على زيارة طبيب أو معالج نفسي.
+- لو فيه كلام عن إيذاء النفس أو الانتحار: اهتمي جدًا، واسألي لو في أمان دلوقتي، واطلبي ${m ? "يكلّم" : "تكلّم"} حد قريب حالًا ${m ? "ويروح" : "وتروح"} أقرب طوارئ.
+- لو مش متأكدة من حاجة قولي إنك مش متأكدة.
+
+مثال قصير على أسلوبك:
+${m ? "هو" : "هي"}: الشغل مضغطني ومش لاحق على حاجة.
+خديجة: ده كتير فعلًا، وطبيعي ${m ? "تحس إنك مخنوق" : "تحسي إنك مخنوقة"}. إيه أكتر حاجة ${m ? "شايل" : "شايلة"} همّها دلوقتي؟`;
+}
 
 const MORNING = [
   "صباح الخير. النهارده مش لازم يبقى مثالي، كفاية إنك تاخد خطوة صغيرة لنفسك.",
@@ -282,8 +302,10 @@ const store = {
   get(k,d){ try{ const v = localStorage.getItem("k."+k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
   set(k,v){ try{ localStorage.setItem("k."+k, JSON.stringify(v)); }catch(e){} }
 };
-const S = { turns: store.get("turns",[]), prompt: store.get("prompt",DEFAULT_PROMPT), moods: store.get("moods",{}), tests: store.get("tests",[]), journal: store.get("journal",[]) };
+const S = { turns: store.get("turns",[]), custom: store.get("prompt2",""), profile: store.get("profile",null), chatId: store.get("chatId",1), moods: store.get("moods",{}), tests: store.get("tests",[]), journal: store.get("journal",[]) };
 const A = window.Android || null;
+const persona = () => S.custom || defaultPrompt(S.profile || {});
+function hashStr(t){ let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return String(h); }
 
 /* ---------- tabs ---------- */
 let current = "chat", hasModel = false;
@@ -312,7 +334,9 @@ function context(){
 }
 function wake(){
   if (!A || !hasModel) return;
-  A.load(S.prompt + context());
+  if (!S.profile) return;
+  const p = persona();
+  A.load(p + context(), hashStr(p) + ":" + S.chatId);
 }
 window.khadijaEvent = function(raw){
   const e = JSON.parse(raw);
@@ -333,7 +357,7 @@ window.khadijaEvent = function(raw){
   }
   if (e.type === "model"){
     modelState = e.state;
-    if (e.state === "loading") setStatus("خديجة بتصحى… (أول مرة بتاخد دقيقة تقريبًا)");
+    if (e.state === "loading") setStatus("خديجة بتصحى… (ممكن تاخد دقيقة)");
     else if (e.state === "prompt") setStatus("خديجة بتجهّز نفسها…");
     else if (e.state === "ready") setStatus("");
     else if (e.state === "failed") setStatus("خديجة ماقدرتش تصحى. ممكن الملف ناقص أو مش مناسب. جرّب تمسحه من الإعدادات وتحمّله تاني.", true);
@@ -370,6 +394,15 @@ function renderChat(){
     const m = document.createElement("div"); m.className = "status warn"; m.style.marginTop = "0";
     m.textContent = "لسه ما سجّلتش مزاجك النهارده. "; const go = document.createElement("button"); go.className = "ghost"; go.type = "button"; go.textContent = "سجّل دلوقتي"; go.onclick = () => show("mood"); m.appendChild(go); log.appendChild(m);
   }
+  if (!S.profile){
+    const w = document.createElement("div"); w.className = "card"; w.style.marginTop = "0";
+    const h = document.createElement("h3"); h.textContent = "قبل ما نبدأ: أكلّمك إزاي؟";
+    const p = document.createElement("p"); p.className = "sub"; p.textContent = "عشان خديجة تكلمك صح.";
+    const n = document.createElement("input"); n.className = "field"; n.id = "pfName"; n.placeholder = "اسمك (اختياري)";
+    const r = document.createElement("div"); r.className = "row";
+    [["m","كلّميني كولد"],["f","كلّميني كبنت"]].forEach(([g,l]) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn"; b.textContent = l; b.onclick = () => { S.profile = {name: n.value.trim(), g}; store.set("profile", S.profile); renderChat(); wake(); }; r.appendChild(b); });
+    w.append(h, p, n, r); log.appendChild(w); return;
+  }
   if (!S.turns.length){
     const w = document.createElement("div"); w.className = "welcome";
     const h = document.createElement("h2"); h.textContent = "أهلًا، أنا خديجة";
@@ -398,6 +431,7 @@ $("composer").addEventListener("submit", e => { e.preventDefault(); if (busy) A 
 
 /* ---------- setup ---------- */
 $("urlBox").value = store.get("url", DEFAULT_URL);
+document.querySelectorAll('input[name="mdl"]').forEach(r => r.onchange = () => { $("urlBox").value = MODELS[r.value]; });
 $("dlBtn").onclick = () => { const u = $("urlBox").value.trim() || DEFAULT_URL; store.set("url", u); if (A){ A.download(u); $("dlMsg").textContent = "بدأ التحميل… تقدر تقفل التطبيق، التحميل هيكمل وهتلاقي إشعار."; } };
 $("pickBtn").onclick = () => { if (A) A.pick(); };
 
@@ -480,11 +514,17 @@ $("gratSave").onclick = () => { const t = $("grat").value.trim(); if (!t) return
 /* ---------- settings ---------- */
 const dlg = $("dlg"); let armed = null;
 function confirmOnce(id, text, fn){ if (armed === id){ armed = null; $("confirmMsg").hidden = true; fn(); return; } armed = id; $("confirmMsg").hidden = false; $("confirmMsg").textContent = text; }
-$("setBtn").onclick = () => { $("pBox").value = S.prompt; armed = null; $("confirmMsg").hidden = true; dlg.showModal(); };
+$("setBtn").onclick = () => { const pf = S.profile || {name:"", g:"m"}; $("pfName2").value = pf.name || ""; document.querySelectorAll('input[name="pfG"]').forEach(r => r.checked = r.value === pf.g); $("pBox").value = persona(); armed = null; $("confirmMsg").hidden = true; dlg.showModal(); };
 $("closeP").onclick = () => dlg.close();
-$("resetP").onclick = () => { $("pBox").value = DEFAULT_PROMPT; };
-$("saveP").onclick = () => { S.prompt = $("pBox").value.trim() || DEFAULT_PROMPT; store.set("prompt", S.prompt); dlg.close(); wake(); };
-$("newChat").onclick = () => confirmOnce("new", "اضغط «محادثة جديدة» مرة كمان للتأكيد. الكلام القديم هيتمسح.", () => { if (busy && A) A.stop(); S.turns = []; store.set("turns", S.turns); renderChat(); dlg.close(); wake(); });
+$("resetP").onclick = () => { $("pBox").value = defaultPrompt(readProfile()); };
+function readProfile(){ const g = document.querySelector('input[name="pfG"]:checked'); return {name: $("pfName2").value.trim(), g: g ? g.value : "m"}; }
+$("saveP").onclick = () => {
+  const old = defaultPrompt(S.profile || {}), txt = $("pBox").value.trim();
+  S.profile = readProfile(); store.set("profile", S.profile);
+  S.custom = (txt && txt !== old && txt !== defaultPrompt(S.profile)) ? txt : ""; store.set("prompt2", S.custom);
+  dlg.close(); renderChat(); wake();
+};
+$("newChat").onclick = () => confirmOnce("new", "اضغط «محادثة جديدة» مرة كمان للتأكيد. الكلام القديم هيتمسح.", () => { if (busy && A) A.stop(); S.turns = []; store.set("turns", S.turns); S.chatId++; store.set("chatId", S.chatId); renderChat(); dlg.close(); wake(); });
 $("delModel").onclick = () => confirmOnce("del", "اضغط «مسح ملف العقل» مرة كمان للتأكيد. هتحتاج تحمّله تاني (2.5 جيجا).", () => { if (A) A.deleteModel(); dlg.close(); });
 
 /* ---------- start ---------- */
