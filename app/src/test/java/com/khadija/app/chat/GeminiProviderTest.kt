@@ -1,6 +1,5 @@
 package com.khadija.app.chat
 
-import com.sun.net.httpserver.HttpServer
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -8,32 +7,52 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
-import java.net.InetSocketAddress
+import java.net.InetAddress
+import java.net.ServerSocket
+import kotlin.concurrent.thread
 
 /** Talks to a fake proxy on localhost: no network, no keys. */
 class GeminiProviderTest {
 
-    private var server: HttpServer? = null
-    private var lastBody = ""
-    private var lastAuth = ""
-    private var lastDevice = ""
+    private var server: ServerSocket? = null
+    @Volatile private var lastBody = ""
+    @Volatile private var lastAuth = ""
+    @Volatile private var lastDevice = ""
 
+    /** Minimal one-request-at-a-time HTTP server (android.jar has no com.sun.net.httpserver). */
     private fun fakeProxy(status: Int, body: String): String {
-        val s = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        s.createContext("/chat") { ex ->
-            lastBody = ex.requestBody.bufferedReader(Charsets.UTF_8).readText()
-            lastAuth = ex.requestHeaders.getFirst("Authorization") ?: ""
-            lastDevice = ex.requestHeaders.getFirst("X-Device") ?: ""
-            val bytes = body.toByteArray(Charsets.UTF_8)
-            ex.sendResponseHeaders(status, bytes.size.toLong())
-            ex.responseBody.use { it.write(bytes) }
+        val ss = ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"))
+        server = ss
+        thread(isDaemon = true) {
+            while (!ss.isClosed) {
+                val sock = try { ss.accept() } catch (_: Exception) { break }
+                sock.use { c ->
+                    val input = c.getInputStream().buffered()
+                    val headers = mutableMapOf<String, String>()
+                    fun readLine(): String {
+                        val sb = StringBuilder()
+                        while (true) { val b = input.read(); if (b < 0 || b == '\n'.code) break; if (b != '\r'.code) sb.append(b.toChar()) }
+                        return sb.toString()
+                    }
+                    readLine() // request line
+                    while (true) { val l = readLine(); if (l.isEmpty()) break; val i = l.indexOf(':'); if (i > 0) headers[l.substring(0, i).trim().lowercase()] = l.substring(i + 1).trim() }
+                    val len = headers["content-length"]?.toIntOrNull() ?: 0
+                    val buf = ByteArray(len); var off = 0
+                    while (off < len) { val n = input.read(buf, off, len - off); if (n < 0) break; off += n }
+                    lastBody = String(buf, Charsets.UTF_8)
+                    lastAuth = headers["authorization"] ?: ""
+                    lastDevice = headers["x-device"] ?: ""
+                    val bytes = body.toByteArray(Charsets.UTF_8)
+                    val out = c.getOutputStream()
+                    out.write("HTTP/1.1 $status X\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray())
+                    out.write(bytes); out.flush()
+                }
+            }
         }
-        s.start()
-        server = s
-        return "http://127.0.0.1:${s.address.port}"
+        return "http://127.0.0.1:${ss.localPort}"
     }
 
-    @After fun stop() { server?.stop(0) }
+    @After fun stop() { server?.close() }
 
     private val history = listOf(Turn("user", "صباح الخير"), Turn("assistant", "صباح النور"), Turn("user", "عامل إيه؟"))
 
