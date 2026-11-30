@@ -39,6 +39,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var engine: InferenceEngine
     private var genJob: Job? = null
     private var pollJob: Job? = null
+    private var loadedKey: String? = null
     private val prefs by lazy { getSharedPreferences("khadija", Context.MODE_PRIVATE) }
 
     private val modelFile: File get() = File(getExternalFilesDir(null) ?: filesDir, "model.gguf")
@@ -163,7 +164,11 @@ class MainActivity : ComponentActivity() {
     }
 
     // ---------- model ----------
-    private fun loadModel(systemPrompt: String) {
+    private fun loadModel(systemPrompt: String, key: String) {
+        // Same persona and same conversation already loaded (e.g. the page was reopened): keep it.
+        if (key == loadedKey && engine.state.value is InferenceEngine.State.ModelReady) {
+            emit("model", "state" to "ready"); return
+        }
         genJob?.cancel()
         genJob = lifecycleScope.launch {
             try {
@@ -174,11 +179,13 @@ class MainActivity : ComponentActivity() {
                     val s = engine.state.first {
                         it is InferenceEngine.State.Initialized || it is InferenceEngine.State.ModelReady || it is InferenceEngine.State.Error
                     }
+                    loadedKey = null
                     if (s is InferenceEngine.State.ModelReady || s is InferenceEngine.State.Error) engine.cleanUp()
                     engine.loadModel(modelFile.path)
                     emit("model", "state" to "prompt")
                     engine.setSystemPrompt(systemPrompt)
                 }
+                loadedKey = key
                 emit("model", "state" to "ready")
             } catch (e: Exception) {
                 Log.e("Khadija", "load failed", e)
@@ -218,7 +225,7 @@ class MainActivity : ComponentActivity() {
         }
         @JavascriptInterface fun download(url: String) = runOnUiThread { startDownload(url) }
         @JavascriptInterface fun pick() = runOnUiThread { pickFile.launch(arrayOf("application/octet-stream", "*/*")) }
-        @JavascriptInterface fun load(systemPrompt: String) = runOnUiThread { loadModel(systemPrompt) }
+        @JavascriptInterface fun load(systemPrompt: String, key: String) = runOnUiThread { loadModel(systemPrompt, key) }
         @JavascriptInterface fun send(text: String) = runOnUiThread { this@MainActivity.send(text) }
         @JavascriptInterface fun stop() = runOnUiThread { genJob?.cancel() }
         @JavascriptInterface fun deleteModel() = runOnUiThread {
@@ -226,6 +233,7 @@ class MainActivity : ComponentActivity() {
             lifecycleScope.launch(Dispatchers.Default) {
                 try { if (engine.state.value is InferenceEngine.State.ModelReady) engine.cleanUp() } catch (_: Exception) {}
                 modelFile.delete()
+                loadedKey = null
                 emit("model", "state" to "deleted")
             }
         }
