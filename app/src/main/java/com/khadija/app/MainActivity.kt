@@ -3,6 +3,7 @@ package com.khadija.app
 import android.annotation.SuppressLint
 import android.app.DownloadManager
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
@@ -17,6 +18,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.arm.aichat.AiChat
 import com.arm.aichat.InferenceEngine
+import com.khadija.app.safety.SafetyDetector
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -195,6 +197,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun send(text: String) {
+        // Safety first: runs offline on every message, before any model sees it.
+        val risk = SafetyDetector.assess(text)
+        if (risk.isRisk) {
+            Log.i("Khadija", "safety ${risk.level} ${risk.matched}")
+            emit("safety", "level" to risk.level.name, "matched" to risk.matched.joinToString(","))
+            return
+        }
         if (engine.state.value !is InferenceEngine.State.ModelReady) {
             emit("reply", "state" to "busy"); return
         }
@@ -227,6 +236,12 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun pick() = runOnUiThread { pickFile.launch(arrayOf("application/octet-stream", "*/*")) }
         @JavascriptInterface fun load(systemPrompt: String, key: String) = runOnUiThread { loadModel(systemPrompt, key) }
         @JavascriptInterface fun send(text: String) = runOnUiThread { this@MainActivity.send(text) }
+        @JavascriptInterface fun emergency(): String =
+            try { assets.open("emergency.json").bufferedReader(Charsets.UTF_8).use { it.readText() } } catch (_: Exception) { "{}" }
+        @JavascriptInterface fun dial(number: String) = runOnUiThread {
+            val clean = number.filter { it.isDigit() || it == '+' }
+            if (clean.isNotEmpty()) try { startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$clean"))) } catch (e: Exception) { Log.e("Khadija", "dial failed", e) }
+        }
         @JavascriptInterface fun stop() = runOnUiThread { genJob?.cancel() }
         @JavascriptInterface fun deleteModel() = runOnUiThread {
             genJob?.cancel()

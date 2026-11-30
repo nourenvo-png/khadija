@@ -81,6 +81,12 @@ details:first-of-type{border-top:0}
 summary{font-weight:600;cursor:pointer}
 dialog{border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--fg);width:calc(100% - 32px);max-width:560px;padding:18px}
 dialog::backdrop{background:rgba(0,0,0,.45)}
+.crisis{position:fixed;inset:0;z-index:50;background:var(--bg);overflow-y:auto;padding:24px 16px}
+.crisis h2{margin:0 0 8px;font-size:22px;color:var(--accent)}
+.crisis p{margin:0 0 12px}
+.callbtn{display:flex;justify-content:space-between;align-items:center;width:100%;margin-top:10px;background:var(--accent);color:var(--accent-fg);border:0;border-radius:14px;padding:14px 16px;font:inherit;font-size:17px;font-weight:600}
+.callbtn span{direction:ltr}
+.callbtn.alt{background:var(--surface);color:var(--fg);border:1px solid var(--line)}
 dialog textarea{width:100%;min-height:240px;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:10px;padding:8px 12px;font:inherit}
 </style>
 </head>
@@ -208,12 +214,24 @@ dialog textarea{width:100%;min-height:240px;border:1px solid var(--line);backgro
   </section>
 </div>
 
+<div class="crisis" id="crisis" hidden role="alertdialog" aria-labelledby="crisisTitle">
+  <h2 id="crisisTitle">إنت مش لوحدك</h2>
+  <p id="crisisText"></p>
+  <div id="crisisNums"></div>
+  <div id="crisisContact"></div>
+  <p class="sub" style="margin-top:14px">لو في خطر دلوقتي، روح أقرب طوارئ أو خلي حد قريب يفضل جنبك.</p>
+  <div class="row"><button class="ghost" id="crisisBack" type="button">رجوع للكلام مع خديجة</button></div>
+</div>
+
 <dialog id="dlg">
   <h3>شخصية خديجة</h3>
   <p class="sub">دي التعليمات اللي خديجة ماشية عليها. لو عدّلتها، خديجة هتصحى من جديد بيها.</p>
   <label class="sub" for="pfName2">اسمك</label>
   <input class="field" id="pfName2" type="text">
   <div class="row"><label class="sub"><input type="radio" name="pfG" value="m"> كلّميني كولد</label><label class="sub"><input type="radio" name="pfG" value="f"> كلّميني كبنت</label></div>
+  <label class="sub" for="tcName" style="display:block;margin-top:10px">شخص قريب تكلّمه وقت الشدة (بيتحفظ على موبايلك بس)</label>
+  <input class="field" id="tcName" type="text" placeholder="الاسم">
+  <input class="field" id="tcNum" type="tel" dir="ltr" placeholder="رقم التليفون">
   <label class="sub" for="pBox" style="display:block;margin-top:10px">التعليمات (سيبها زي ما هي لو مش متأكد)</label>
   <textarea id="pBox"></textarea>
   <div class="row">
@@ -304,6 +322,7 @@ const store = {
 };
 const S = { turns: store.get("turns",[]), custom: store.get("prompt2",""), profile: store.get("profile",null), chatId: store.get("chatId",1), moods: store.get("moods",{}), tests: store.get("tests",[]), journal: store.get("journal",[]) };
 const A = window.Android || null;
+S.contact = store.get("contact", null);
 const persona = () => S.custom || defaultPrompt(S.profile || {});
 function hashStr(t){ let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return String(h); }
 
@@ -364,6 +383,19 @@ window.khadijaEvent = function(raw){
     else if (e.state === "deleted"){ hasModel = false; show(current); }
     $("sendBtn").disabled = e.state !== "ready" && !busy;
   }
+  if (e.type === "safety"){
+    const high = e.level === "HIGH";
+    const f = S.profile && S.profile.g === "f";
+    const msg = high
+      ? (f ? "أنا سامعاكي، واللي بتقوليه مهم جدًا وأنا قلقانة عليكي. سلامتك أهم حاجة دلوقتي. أرجوكي كلّمي حد قريب منك حالًا، أو اتصلي بالطوارئ من الأرقام اللي ظاهرة قدامك. إنتِ في أمان دلوقتي؟"
+           : "أنا سامعاك، واللي بتقوله مهم جدًا وأنا قلقانة عليك. سلامتك أهم حاجة دلوقتي. أرجوك كلّم حد قريب منك حالًا، أو اتصل بالطوارئ من الأرقام اللي ظاهرة قدامك. إنت في أمان دلوقتي؟")
+      : (f ? "أنا سامعاكي، وحاسة إن الحمل تقيل عليكي قوي. عاوزة أطمن عليكي: إنتِ في أمان دلوقتي؟ لو الأفكار دي بتقرب من إنك تأذي نفسك، كلّمي حد قريب منك أو الطوارئ دلوقتي."
+           : "أنا سامعاك، وحاسة إن الحمل تقيل عليك قوي. عاوزة أطمن عليك: إنت في أمان دلوقتي؟ لو الأفكار دي بتقرب من إنك تأذي نفسك، كلّم حد قريب منك أو الطوارئ دلوقتي.");
+    if (out && out.parentElement){ out.parentElement.classList.remove("thinking"); out.textContent = msg; }
+    S.turns.push({role:"assistant", content: msg}); store.set("turns", S.turns);
+    finish(); showCrisis(high);
+    return;
+  }
   if (e.type === "reply"){
     if (e.state === "busy"){ errBubble("خديجة لسه بتصحى، استنى ثواني وابعت تاني."); undoLast(); finish(); }
     else if (e.state === "start"){ reply = ""; }
@@ -378,6 +410,38 @@ window.khadijaEvent = function(raw){
 };
 function finish(){ busy = false; $("sendBtn").textContent = "إرسال"; $("sendBtn").disabled = modelState !== "ready"; }
 function undoLast(){ S.turns.pop(); store.set("turns", S.turns); renderChat(); }
+
+/* ---------- crisis screen ---------- */
+function showCrisis(high){
+  const f = S.profile && S.profile.g === "f";
+  $("crisisTitle").textContent = f ? "إنتِ مش لوحدك" : "إنت مش لوحدك";
+  $("crisisText").textContent = high
+    ? (f ? "اللي كتبتيه بيقول إنك ممكن تكوني في خطر. اتصلي دلوقتي بحد يقدر يساعدك. المكالمة مش هتتعمل غير لما تدوسي اتصال."
+         : "اللي كتبته بيقول إنك ممكن تكون في خطر. اتصل دلوقتي بحد يقدر يساعدك. المكالمة مش هتتعمل غير لما تدوس اتصال.")
+    : (f ? "واضح إنك شايلة حاجات تقيلة. لو حاسة إنك ممكن تأذي نفسك، كلّمي حد دلوقتي."
+         : "واضح إنك شايل حاجات تقيلة. لو حاسس إنك ممكن تأذي نفسك، كلّم حد دلوقتي.");
+  const box = $("crisisNums"); box.replaceChildren();
+  let cfg = {}; try{ cfg = JSON.parse(A ? A.emergency() : "{}"); }catch(e){}
+  (cfg.numbers || []).filter(n => n.number).forEach(n => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "callbtn";
+    const l = document.createElement("b"); l.textContent = "اتصل ب" + n.label;
+    const num = document.createElement("span"); num.textContent = n.number;
+    b.append(l, num); b.onclick = () => A && A.dial(n.number); box.appendChild(b);
+  });
+  const c = $("crisisContact"); c.replaceChildren();
+  if (S.contact && S.contact.number){
+    const b = document.createElement("button"); b.type = "button"; b.className = "callbtn alt";
+    const l = document.createElement("b"); l.textContent = "اتصل ب" + (S.contact.name || "الشخص القريب");
+    const num = document.createElement("span"); num.textContent = S.contact.number;
+    b.append(l, num); b.onclick = () => A && A.dial(S.contact.number); c.appendChild(b);
+  } else {
+    const p = document.createElement("p"); p.className = "sub"; p.style.marginTop = "12px";
+    p.textContent = "تقدر تضيف رقم شخص قريب منك من الإعدادات، عشان يظهر هنا وتكلّمه بضغطة.";
+    c.appendChild(p);
+  }
+  $("crisis").hidden = false;
+}
+$("crisisBack").onclick = () => { $("crisis").hidden = true; };
 
 /* ---------- chat ---------- */
 const log = $("log"), box = $("box");
@@ -514,13 +578,15 @@ $("gratSave").onclick = () => { const t = $("grat").value.trim(); if (!t) return
 /* ---------- settings ---------- */
 const dlg = $("dlg"); let armed = null;
 function confirmOnce(id, text, fn){ if (armed === id){ armed = null; $("confirmMsg").hidden = true; fn(); return; } armed = id; $("confirmMsg").hidden = false; $("confirmMsg").textContent = text; }
-$("setBtn").onclick = () => { const pf = S.profile || {name:"", g:"m"}; $("pfName2").value = pf.name || ""; document.querySelectorAll('input[name="pfG"]').forEach(r => r.checked = r.value === pf.g); $("pBox").value = persona(); armed = null; $("confirmMsg").hidden = true; dlg.showModal(); };
+$("setBtn").onclick = () => { const pf = S.profile || {name:"", g:"m"}; $("pfName2").value = pf.name || ""; document.querySelectorAll('input[name="pfG"]').forEach(r => r.checked = r.value === pf.g); $("pBox").value = persona(); $("tcName").value = (S.contact && S.contact.name) || ""; $("tcNum").value = (S.contact && S.contact.number) || ""; armed = null; $("confirmMsg").hidden = true; dlg.showModal(); };
 $("closeP").onclick = () => dlg.close();
 $("resetP").onclick = () => { $("pBox").value = defaultPrompt(readProfile()); };
 function readProfile(){ const g = document.querySelector('input[name="pfG"]:checked'); return {name: $("pfName2").value.trim(), g: g ? g.value : "m"}; }
 $("saveP").onclick = () => {
   const old = defaultPrompt(S.profile || {}), txt = $("pBox").value.trim();
   S.profile = readProfile(); store.set("profile", S.profile);
+  const tn = $("tcNum").value.replace(/[^0-9+]/g, "");
+  S.contact = tn ? {name: $("tcName").value.trim(), number: tn} : null; store.set("contact", S.contact);
   S.custom = (txt && txt !== old && txt !== defaultPrompt(S.profile)) ? txt : ""; store.set("prompt2", S.custom);
   dlg.close(); renderChat(); wake();
 };

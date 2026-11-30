@@ -2,7 +2,7 @@ name: Build Khadija APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, "roadmap/**"]
   workflow_dispatch:
 
 permissions:
@@ -40,6 +40,9 @@ jobs:
           log-accepted-android-sdk-licenses: false
           packages: platform-tools cmake;3.31.6 ndk;29.0.13113456
 
+      - name: Unit tests (safety filter)
+        run: ./gradlew :app:testReleaseUnitTest --no-daemon
+
       - name: Signing key (optional secret)
         env:
           KEYSTORE_B64: ${{ secrets.KHADIJA_KEYSTORE_B64 }}
@@ -64,6 +67,7 @@ jobs:
           path: out/*.apk
 
       - name: Publish release
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
