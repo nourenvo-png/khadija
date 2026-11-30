@@ -37,6 +37,11 @@ import java.io.File
  */
 class MainActivity : ComponentActivity() {
 
+    companion object {
+        /** Appended (hidden from the user) to a CONCERN message before it reaches the model. */
+        const val SAFETY_NOTE = "\n\n(ملاحظة لخديجة مش من المستخدم: الكلام ده ممكن يكون علامة ضيق شديد. خديجة اتطمنت عليه بالفعل. كمّلي بهدوء ودفء، اسمعي، واسألي سؤال واحد. متديش أرقام تليفونات.)"
+    }
+
     private lateinit var web: WebView
     private lateinit var engine: InferenceEngine
     private var genJob: Job? = null
@@ -205,16 +210,20 @@ class MainActivity : ComponentActivity() {
         val risk = SafetyDetector.assess(text)
         if (risk.isRisk) {
             Log.i("Khadija", "safety ${risk.level} ${risk.matched}")
-            emit("safety", "level" to risk.level.name, "matched" to risk.matched.joinToString(","))
-            return
+            val cont = risk.level == SafetyDetector.Level.CONCERN
+            emit("safety", "level" to risk.level.name, "matched" to risk.matched.joinToString(","), "continue" to cont)
+            // HIGH: the fixed reply is the whole answer; the model never sees the message.
+            if (!cont) return
         }
+        // CONCERN: after the fixed reply, the model continues, told to check on the person gently.
+        val modelText = if (risk.level == SafetyDetector.Level.CONCERN) text + SAFETY_NOTE else text
         if (engine.state.value !is InferenceEngine.State.ModelReady) {
             emit("reply", "state" to "busy"); return
         }
         genJob = lifecycleScope.launch {
             emit("reply", "state" to "start")
             try {
-                engine.sendUserPrompt(text, 700).collect { piece -> emit("reply", "state" to "token", "text" to piece) }
+                engine.sendUserPrompt(modelText, 700).collect { piece -> emit("reply", "state" to "token", "text" to piece) }
                 emit("reply", "state" to "end")
             } catch (e: kotlinx.coroutines.CancellationException) {
                 emit("reply", "state" to "stopped")
