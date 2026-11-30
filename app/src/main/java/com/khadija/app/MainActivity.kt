@@ -60,7 +60,11 @@ class MainActivity : ComponentActivity() {
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
         web.settings.allowFileAccess = false
-        web.webViewClient = WebViewClient()
+        web.webViewClient = object : WebViewClient() {
+            // The page is local and offline. Never navigate anywhere else inside the app.
+            override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean =
+                !request.url.toString().startsWith("file:///android_asset/")
+        }
         web.webChromeClient = WebChromeClient()
         web.addJavascriptInterface(Bridge(), "Android")
         setContentView(web)

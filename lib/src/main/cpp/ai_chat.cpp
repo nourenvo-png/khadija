@@ -410,6 +410,11 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_processUserPrompt(
         jint n_predict
 ) {
     // Reset short-term states
+    // A reply that ended by Stop or by length never reached EOG: commit it so the
+    // chat template history matches what is already in the KV cache.
+    if (!assistant_ss.str().empty()) {
+        chat_add_and_format(ROLE_ASSISTANT, assistant_ss.str());
+    }
     reset_short_term_states();
 
     // Obtain and tokenize user prompt
@@ -447,7 +452,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_processUserPrompt(
 
     // Update position
     current_position += user_prompt_size;
-    stop_generation_position = current_position + user_prompt_size + n_predict;
+    stop_generation_position = current_position + n_predict;  // current_position already includes the prompt
     return 0;
 }
 
@@ -522,6 +527,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_generateNextToken(
     if (llama_vocab_is_eog(llama_model_get_vocab(g_model), new_token_id)) {
         LOGd("id: %d,\tIS EOG!\nSTOP.", new_token_id);
         chat_add_and_format(ROLE_ASSISTANT, assistant_ss.str());
+        assistant_ss.str("");  // committed; do not commit again on the next prompt
         return nullptr;
     }
 
