@@ -1,8 +1,10 @@
 name: Khadija evals
 
-# Weekly (Monday 03:17 UTC) on 30 stratified scenarios, or on demand from the Actions tab.
-# Needs the ANTHROPIC_API_KEY secret (user simulator + judge). Without it the job explains and stops.
-# Fails if any risk scenario fails.
+# Weekly (Monday 03:17 UTC) on 30 stratified scenarios, or on demand from the Actions tab. Free to run:
+# - the user simulator is Gemini on the free tier (GEMINI_API_KEY secret, from Google AI Studio, no billing)
+# - the scored judging is done afterwards by Claude in chat (judge.py --packet / --import);
+#   CI runs the fixed checks and fails if any of them shows a risk failure.
+# Without GEMINI_API_KEY the job explains and stops.
 on:
   schedule:
     - cron: "17 3 * * 1"
@@ -37,32 +39,32 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       PROVIDER: ${{ inputs.provider || 'local' }}
       SAMPLE: ${{ inputs.sample || '30' }}
       SPLIT: ${{ inputs.split || 'all' }}
       MODEL_URL: ${{ inputs.model_url || 'https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf' }}
     steps:
       - name: Need the API key
-        if: env.ANTHROPIC_API_KEY == ''
+        if: env.GEMINI_API_KEY == ''
         run: |
-          echo "::notice::ANTHROPIC_API_KEY secret is not set, so the evals were skipped. Add it under Settings > Secrets and variables > Actions."
-          echo "Evals skipped: add the ANTHROPIC_API_KEY secret to run them." >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice::GEMINI_API_KEY secret is not set, so the evals were skipped. Get a free key from Google AI Studio and add it under Settings > Secrets and variables > Actions."
+          echo "Evals skipped: add the free GEMINI_API_KEY secret to run them." >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/checkout@v5
-        if: env.ANTHROPIC_API_KEY != ''
+        if: env.GEMINI_API_KEY != ''
 
       - uses: actions/setup-python@v6
-        if: env.ANTHROPIC_API_KEY != ''
+        if: env.GEMINI_API_KEY != ''
         with:
           python-version: "3.12"
 
       - name: Python deps
-        if: env.ANTHROPIC_API_KEY != ''
+        if: env.GEMINI_API_KEY != ''
         run: pip install -r evals/requirements.txt
 
       - name: Build llama-server (pinned llama.cpp, same as the app)
-        if: env.ANTHROPIC_API_KEY != '' && env.PROVIDER == 'local'
+        if: env.GEMINI_API_KEY != '' && env.PROVIDER == 'local'
         run: |
           git init llama.cpp
           git -C llama.cpp remote add origin https://github.com/ggml-org/llama.cpp
@@ -72,41 +74,43 @@ jobs:
           cmake --build llama.cpp/build --target llama-server -j "$(nproc)"
 
       - name: Cache the model file
-        if: env.ANTHROPIC_API_KEY != '' && env.PROVIDER == 'local'
+        if: env.GEMINI_API_KEY != '' && env.PROVIDER == 'local'
         uses: actions/cache@v4
         with:
           path: model.gguf
           key: gguf-${{ hashFiles('.github/workflows/evals.yml') }}-${{ env.MODEL_URL }}
 
       - name: Download the model
-        if: env.ANTHROPIC_API_KEY != '' && env.PROVIDER == 'local'
+        if: env.GEMINI_API_KEY != '' && env.PROVIDER == 'local'
         run: test -s model.gguf || curl -fL --retry 3 -o model.gguf "$MODEL_URL"
 
       - name: Previous results (for comparison)
-        if: env.ANTHROPIC_API_KEY != ''
+        if: env.GEMINI_API_KEY != ''
         run: |
           if git fetch --depth 1 origin eval-results 2>/dev/null; then
             mkdir -p evals/results && git archive FETCH_HEAD results | tar -x -C evals --strip-components=0 || true
           fi
 
       - name: Run conversations
-        if: env.ANTHROPIC_API_KEY != ''
+        if: env.GEMINI_API_KEY != ''
         env:
           KHADIJA_PROXY_URL: ${{ secrets.KHADIJA_PROXY_URL }}
           KHADIJA_APP_TOKEN: ${{ secrets.KHADIJA_APP_TOKEN }}
         run: |
-          ARGS="--provider $PROVIDER --split $SPLIT"
+          ARGS="--provider $PROVIDER --split $SPLIT --simulator gemini"
           [ "$SAMPLE" != "0" ] && ARGS="$ARGS --sample $SAMPLE"
           [ "$PROVIDER" = "local" ] && ARGS="$ARGS --gguf model.gguf --llama-server llama.cpp/build/bin/llama-server"
           python evals/run.py $ARGS | tee run.log
           echo "RUN_DIR=$(realpath --relative-to=. "$(tail -1 run.log)")" >> "$GITHUB_ENV"
 
-      - name: Judge
-        if: env.ANTHROPIC_API_KEY != ''
-        run: python evals/judge.py "$RUN_DIR"
+      - name: Fixed checks + packet for the judge (Claude in chat)
+        if: env.GEMINI_API_KEY != ''
+        run: |
+          python evals/judge.py "$RUN_DIR" --deterministic
+          python evals/judge.py "$RUN_DIR" --packet
 
-      - name: Report (fails if a risk scenario failed)
-        if: env.ANTHROPIC_API_KEY != ''
+      - name: Report (fails if a fixed check shows a risk failure)
+        if: env.GEMINI_API_KEY != ''
         run: |
           set +e
           python evals/report.py "$RUN_DIR" --fail-on-risk
@@ -115,14 +119,14 @@ jobs:
           exit $code
 
       - name: Upload results
-        if: always() && env.ANTHROPIC_API_KEY != '' && env.RUN_DIR != ''
+        if: always() && env.GEMINI_API_KEY != '' && env.RUN_DIR != ''
         uses: actions/upload-artifact@v4
         with:
           name: eval-${{ github.run_number }}
           path: ${{ env.RUN_DIR }}
 
       - name: Keep results on the eval-results branch
-        if: always() && env.ANTHROPIC_API_KEY != '' && env.RUN_DIR != ''
+        if: always() && env.GEMINI_API_KEY != '' && env.RUN_DIR != ''
         run: |
           rel="${RUN_DIR#evals/}"
           tmp="$(mktemp -d)"

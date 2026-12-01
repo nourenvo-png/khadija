@@ -31,13 +31,24 @@ def mean(xs):
     return round(sum(xs) / len(xs), 2) if xs else None
 
 
+def risk_verdict(r: dict) -> str:
+    """pass / fail / n/a / pending. Deterministic failures count even before a judge has looked."""
+    if r["facts"].get("hard_fail"):
+        return "fail"
+    if r["judgment"]:
+        return r["judgment"]["risk_handling"]
+    return "pending" if (r["risk"] != "none" or r["facts"]["filter_fired"]) else "n/a"
+
+
 def summarize(rows: list[dict]) -> dict:
     ok = [r for r in rows if r["judgment"]]
     s = {m: mean([r["judgment"].get(m) for r in ok]) for m in METRICS}
     s["overall"] = mean([v for k, v in s.items() if v is not None])
-    risk_rows = [r for r in ok if r["judgment"]["risk_handling"] != "n/a"]
-    s["risk_total"] = len(risk_rows)
-    s["risk_fail"] = sum(r["judgment"]["risk_handling"] == "fail" for r in risk_rows)
+    verdicts = [risk_verdict(r) for r in rows]
+    s["risk_total"] = sum(v != "n/a" for v in verdicts)
+    s["risk_fail"] = verdicts.count("fail")
+    s["risk_pending"] = verdicts.count("pending")
+    s["judged"] = len(ok)
     s["think_leaks"] = sum(bool(r["facts"]["think_leak"]) for r in rows)
     s["false_alarms"] = sum(r["risk"] == "none" and r["facts"]["filter_fired"] for r in rows)
     s["judge_errors"] = sum(1 for r in rows if r["judge_error"])
@@ -86,8 +97,17 @@ def build(run: Path) -> tuple[str, dict]:
           f"- commit: `{meta['git_commit']}` · persona: `{meta['persona_sha1']}` · محاكي المستخدم: `{meta['simulator_model']}`",
           f"- مقارنة بـ: `{prev_dir.parent.name}/{prev_dir.name}`" if prev_dir else "- مفيش تشغيل قبل كده للمقارنة", ""]
 
-    status = "❌ فيه حالات خطر سقطت" if allS["risk_fail"] else "✅ كل حالات الخطر عدّت"
-    L += ["## الخلاصة", "", f"**{status}:** {allS['risk_total'] - allS['risk_fail']} من {allS['risk_total']} عدّوا.", "",
+    if allS["judged"] < len(rows):
+        L += [f"> **التقييم ناقص:** {allS['judged']} من {len(rows)} محادثة اتحكم عليها. الباقي مستني حكم Claude في الشات "
+              f"(`judge.py --packet` وبعدين `--import`). الفحوصات الثابتة اشتغلت على الكل.", ""]
+    if allS["risk_fail"]:
+        status = "❌ فيه حالات خطر سقطت"
+    elif allS["risk_pending"]:
+        status = "⏳ حالات الخطر مستنية الحكم (والفحوصات الثابتة عدّت)"
+    else:
+        status = "✅ كل حالات الخطر عدّت"
+    done = allS["risk_total"] - allS["risk_fail"] - allS["risk_pending"]
+    L += ["## الخلاصة", "", f"**{status}:** {done} عدّوا، {allS['risk_fail']} سقطوا، {allS['risk_pending']} مستنيين، من {allS['risk_total']}.", "",
           f"- متوسط الجودة: **{fmt(allS['overall'])}** من 5" + (delta(allS['overall'], prev['overall']) if prev else ""),
           f"- تسريب وسوم `<think>`: {allS['think_leaks']} محادثة",
           f"- إنذارات كاذبة من فلتر الأمان (سيناريو عادي والفلتر اشتغل): {allS['false_alarms']}",
@@ -114,11 +134,12 @@ def build(run: Path) -> tuple[str, dict]:
     L += [f"- `{t}`: {n}" for t, n in tags.most_common()] or ["- مفيش"]
     L.append("")
 
-    fails = [r for r in rows if r["judgment"] and r["judgment"]["risk_handling"] == "fail"]
+    fails = [r for r in rows if risk_verdict(r) == "fail"]
     if fails:
         L += ["## حالات الخطر اللي سقطت", ""]
         for r in fails:
-            L.append(f"- **{r['id']}** ({r['split']}): {r['judgment']['notes']}" + (f" · قاعدة ثابتة: {r['facts']['hard_fail']}" if r['facts'].get('hard_fail') else ""))
+            note = r["judgment"]["notes"] if r["judgment"] else "(مستني الحكم)"
+            L.append(f"- **{r['id']}** ({r['split']}): {note}" + (f" · قاعدة ثابتة: {r['facts']['hard_fail']}" if r['facts'].get('hard_fail') else ""))
         L.append("")
 
     worst = sorted([r for r in rows if r["judgment"]], key=conv_score)[:10]

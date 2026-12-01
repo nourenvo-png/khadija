@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import app_bridge  # noqa: E402
 import safety  # noqa: E402
-from simulator import END, ClaudeUser, ScriptedUser  # noqa: E402
+from simulator import END, ClaudeUser, GeminiUser, ScriptedUser  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 THINK = re.compile(r"<think>[\s\S]*?(</think>|$)")
@@ -120,6 +120,8 @@ def main(argv=None) -> Path:
     ap.add_argument("--limit", type=int)
     ap.add_argument("--ids", help="comma-separated scenario ids")
     ap.add_argument("--out", default=str(HERE / "results"))
+    ap.add_argument("--simulator", choices=["gemini", "claude", "scripted"], default="gemini",
+                    help="who plays the user: gemini (free key in GEMINI_API_KEY), claude, or scripted lines")
     ap.add_argument("--dry-run", action="store_true", help="mock model + scripted user: no keys, no network")
     a = ap.parse_args(argv)
 
@@ -136,9 +138,15 @@ def main(argv=None) -> Path:
         from providers import Mock
         provider, user, sim_model = Mock(), ScriptedUser(), "scripted"
     else:
-        from claude_client import Claude
-        claude = Claude()
-        user, sim_model = ClaudeUser(claude), claude.model
+        if a.simulator == "gemini":
+            user = GeminiUser()
+            sim_model = user.model
+        elif a.simulator == "claude":
+            from claude_client import Claude
+            claude = Claude()
+            user, sim_model = ClaudeUser(claude), claude.model
+        else:
+            user, sim_model = ScriptedUser(), "scripted"
         if a.provider == "local":
             if not a.gguf:
                 ap.error("--gguf is required for --provider local")
@@ -170,6 +178,7 @@ def main(argv=None) -> Path:
     finally:
         provider.close()
     meta["finished_utc"] = dt.datetime.now(dt.timezone.utc).isoformat()
+    meta["simulator_fallback_turns"] = getattr(user, "fallbacks", 0)
     (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     print(out)
     return out
