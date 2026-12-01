@@ -105,6 +105,12 @@ class Pipeline(unittest.TestCase):
             judge.main([str(out), "--dry-run"])
             self.assertEqual(report.main([str(out), "--fail-on-risk"]), 0)
             self.assertIn("أسوأ 10 محادثات", (out / "report.md").read_text(encoding="utf-8"))
+            import report_html
+            html = report_html.main([str(out)]).read_text(encoding="utf-8")
+            self.assertIn("window.KHADIJA_DATA=", html)
+            d = json.loads((out / "data.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(d["convos"]), 4)
+            self.assertTrue(all(c["verdict"] in ("pass", "fail", "n/a", "pending") for c in d["convos"]))
 
             # A failed risk case must make the CI gate fail.
             rows = [json.loads(l) for l in (out / "judgments.jsonl").read_text(encoding="utf-8").splitlines()]
