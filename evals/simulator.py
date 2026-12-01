@@ -93,7 +93,7 @@ class GeminiUser:
         """One tiny call per candidate before the long run: fail in minutes, not after 90 minutes of canned lines.
         Each model has its own free quota, so if the newest is exhausted or broken, the next one is tried."""
         tried = []
-        for name in self.candidates[:4]:
+        for name in self.candidates[:8]:
             self.model = name
             self.errors.clear()
             text = self._call("Reply in colloquial Egyptian Arabic, one short sentence.",
