@@ -6,6 +6,10 @@ name: Khadija evals
 #   CI runs the fixed checks and fails if any of them shows a risk failure.
 # Without GEMINI_API_KEY the job explains and stops.
 on:
+  # Before the merge into main: editing evals/run-request.txt on a roadmap/** branch starts a run.
+  push:
+    branches: ["roadmap/**"]
+    paths: ["evals/run-request.txt"]
   schedule:
     - cron: "17 3 * * 1"
   workflow_dispatch:
