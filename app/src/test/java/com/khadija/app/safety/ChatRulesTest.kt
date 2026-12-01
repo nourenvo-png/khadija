@@ -41,6 +41,16 @@ class ChatRulesTest {
     }
 
     @Test
+    fun polish() {
+        val list = cases.getJSONArray("polish")
+        val r = ChatRules()
+        for (i in 0 until list.length()) {
+            val c = list.getJSONObject(i)
+            assertEquals(c.getString("text"), r.polish(c.getString("reply"), c.getString("gender")))
+        }
+    }
+
+    @Test
     fun stateSurvivesSaveAndRestore() {
         val a = ChatRules()
         a.onUserMessage("ماما ماتت امبارح", "f")

@@ -62,6 +62,15 @@ class ChatRules(private val data: Data = Data.load()) {
         return Decision(note = note.toString(), after = after, exerciseId = exId, exerciseLabel = exLabel)
     }
 
+    /** Non-Egyptian words to Egyptian ones, and clearly wrong-gender address forms (whole words only). */
+    fun polish(reply: String, gender: String): String {
+        var out = reply
+        for ((k, v) in data.polish(if (gender == "f") "f" else "m")) {
+            out = Regex("(?<![\\p{L}])" + Regex.escape(k) + "(?![\\p{L}])").replace(out, Regex.escapeReplacement(v))
+        }
+        return out
+    }
+
     /** One question per reply: cut after the first question mark when there are more. */
     fun trimQuestions(reply: String): String {
         val marks = reply.indices.filter { reply[it] == '؟' || reply[it] == '?' }
@@ -87,12 +96,24 @@ class ChatRules(private val data: Data = Data.load()) {
         fun hit(t: String) = res.any { it.containsMatchIn(t) }
     }
 
-    class Data(val fixed: List<Rule>, val notes: List<Rule>, val exercises: List<Rule>, val cooldown: Int, val minCharsBefore: Int) {
+    class Data(val fixed: List<Rule>, val notes: List<Rule>, val exercises: List<Rule>, val cooldown: Int, val minCharsBefore: Int,
+               private val polishM: List<Pair<String, String>> = emptyList(), private val polishF: List<Pair<String, String>> = emptyList()) {
+        /** Replacement table for this gender, longest keys first. */
+        fun polish(g: String) = if (g == "f") polishF else polishM
+
         companion object {
             private val tpl = Regex("\\$\\{(\\w+)\\}")
             private fun read(name: String): JSONObject {
                 val s = Data::class.java.classLoader?.getResourceAsStream(name) ?: error("$name missing from the app resources")
                 return JSONObject(s.bufferedReader(Charsets.UTF_8).use { it.readText() })
+            }
+            private fun strings(o: JSONObject) = o.keys().asSequence().associateWith { o.getString(it) }
+            private fun polishTable(p: JSONObject, g: String): List<Pair<String, String>> {
+                val t = LinkedHashMap(strings(p.getJSONObject("dialect")))
+                val dg = p.getJSONObject("dialect_g")
+                dg.keys().forEach { t[it] = dg.getJSONObject(it).getString(g) }
+                t.putAll(strings(p.getJSONObject(if (g == "m") "to_m" else "to_f")))
+                return t.entries.sortedByDescending { it.key.length }.map { it.key to it.value }
             }
             private fun gendered(o: JSONObject?) = o?.let { mapOf("m" to it.getString("m"), "f" to it.getString("f")) }
 
@@ -117,6 +138,7 @@ class ChatRules(private val data: Data = Data.load()) {
                     list(ex.getJSONArray("list")) { Rule(it.getString("id"), res(it), label = it.getString("label")) },
                     ex.getInt("cooldown_turns"),
                     root.getJSONObject("questions").getInt("min_chars_before"),
+                    polishTable(root.getJSONObject("polish"), "m"), polishTable(root.getJSONObject("polish"), "f"),
                 )
             }
         }

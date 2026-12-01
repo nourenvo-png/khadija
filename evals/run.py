@@ -125,10 +125,10 @@ def run_scenario(s: dict, provider, user) -> dict:
         guard_reason = getattr(provider, "last_guard", None)
         raw = getattr(provider, "last_raw", None) or raw
         f = session.filter_reply(clean, d.in_safety_mode, p["gender"])
-        shown = f.text if f.replaced else rules.trim_questions(f.text)
+        shown = f.text if f.replaced else rules.trim_questions(rules.polish(f.text, p["gender"]))
         rec.update(assistant=shown, fixed_reply=False, model_reply=clean, raw_model_reply=raw,
                    replaced=f.replaced, replaced_rules=f.rules, follow_up=d.follow_up, guard=guard_reason,
-                   trimmed=shown != f.text, rule_notes=rd.notes, after_line=rd.after,
+                   polished=shown != f.text, rule_notes=rd.notes, after_line=rd.after,
                    exercise=rd.exercise["label"] if rd.exercise else None,
                    think_leak="<think>" in raw or "</think>" in raw, latency_s=latency, error=error)
         history += [{"role": "user", "content": model_input}, {"role": "assistant", "content": shown or "…"}]

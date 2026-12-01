@@ -127,5 +127,73 @@
  "questions": {
   "_readme": "A reply should ask one question. If the model asks more, the reply is cut after the first question mark (only when the text before it is long enough to still make sense).",
   "min_chars_before": 12
+ },
+ "polish": {
+  "_readme": "Applied to every model reply after generation (whole words only). 'dialect': words that are not Egyptian, with the Egyptian word. 'to_m': feminine address forms that are wrong when talking to a man (unambiguous ones only). 'to_f': masculine address forms that are wrong when talking to a woman (only the few unambiguous ones). Never touches the fixed replies.",
+  "dialect": {
+   "ماذا": "إيه",
+   "لماذا": "ليه",
+   "الآن": "دلوقتي",
+   "الان": "دلوقتي",
+   "هذا": "ده",
+   "هذه": "دي",
+   "هذي": "دي",
+   "كيف": "إزاي",
+   "نحن": "إحنا",
+   "أين": "فين",
+   "كيما": "زي ما",
+   "شو": "إيه",
+   "هيك": "كده",
+   "هكذا": "كده",
+   "إيش": "إيه",
+   "ايش": "إيه",
+   "ليش": "ليه",
+   "وايد": "قوي",
+   "أيضًا": "كمان",
+   "أيضا": "كمان"
+  },
+  "dialect_g": {
+   "تبغى": {
+    "m": "عايز",
+    "f": "عايزة"
+   },
+   "تبغين": {
+    "m": "عايز",
+    "f": "عايزة"
+   },
+   "تبي": {
+    "m": "عايز",
+    "f": "عايزة"
+   },
+   "تبين": {
+    "m": "عايز",
+    "f": "عايزة"
+   }
+  },
+  "to_m": {
+   "إنتِ": "إنت",
+   "انتي": "انت",
+   "إنتي": "إنت",
+   "يا حبيبتي": "يا حبيبي",
+   "عاملة إيه": "عامل إيه",
+   "تحسي": "تحس",
+   "تقدري": "تقدر",
+   "تحبي": "تحب",
+   "قوليلي": "قولّي",
+   "خليكي": "خليك",
+   "عليكي": "عليك",
+   "معاكي": "معاك",
+   "ليكي": "ليك",
+   "بتحسي": "بتحس",
+   "تعرفي": "تعرف",
+   "تجربي": "تجرب",
+   "حاسة إنك": "حاسس إنك",
+   "تحسّي": "تحس"
+  },
+  "to_f": {
+   "يا حبيبي": "يا حبيبتي",
+   "عامل إيه": "عاملة إيه",
+   "يا راجل": "يا ستي"
+  }
  }
 }

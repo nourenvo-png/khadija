@@ -98,6 +98,11 @@ class RulesParity(unittest.TestCase):
         for c in self.cases["trim"]:
             self.assertEqual(chat_rules.ChatRules.trim_questions(c["reply"]), c["text"])
 
+    def test_polish(self):
+        import chat_rules
+        for c in self.cases["polish"]:
+            self.assertEqual(chat_rules.ChatRules.polish(c["reply"], c["gender"]), c["text"])
+
     def test_state_survives_save_and_restore(self):
         import chat_rules
         a = chat_rules.ChatRules()

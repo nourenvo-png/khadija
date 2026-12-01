@@ -101,6 +101,18 @@ class ChatRules:
         return d
 
     @staticmethod
+    def polish(reply: str, gender: str) -> str:
+        """Non-Egyptian words to Egyptian ones, and clearly wrong-gender address forms (whole words only)."""
+        P = rules()["polish"]
+        g = _g(gender)
+        table = dict(P["dialect"])
+        table.update({k: v[g] for k, v in P["dialect_g"].items()})
+        table.update(P["to_m"] if g == "m" else P["to_f"])
+        for k in sorted(table, key=len, reverse=True):
+            reply = regex.sub(r"(?<![\p{L}])" + regex.escape(k) + r"(?![\p{L}])", table[k], reply)
+        return reply
+
+    @staticmethod
     def trim_questions(reply: str) -> str:
         """One question per reply: cut after the first question mark when there are more."""
         marks = [m.start() for m in _Q.finditer(reply)]

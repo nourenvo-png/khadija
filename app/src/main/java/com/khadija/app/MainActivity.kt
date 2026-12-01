@@ -453,12 +453,13 @@ class MainActivity : ComponentActivity() {
 
     /**
      * The model's reply is checked before it counts; a bad one is replaced with a fixed safe reply.
-     * A reply with more than one question is cut after the first one.
+     * Then non-Egyptian words and clearly wrong-gender forms are fixed, and a reply with more than one
+     * question is cut after the first one.
      */
     private fun checkReply(session: SafetySession, rules: ChatRules, reply: String, inMode: Boolean, gender: String) {
         val f = session.filterReply(reply, inMode, gender)
         if (f.replaced) Log.i("Khadija", "reply replaced: ${f.rules}")
-        val text = if (f.replaced) f.text else rules.trimQuestions(f.text)
+        val text = if (f.replaced) f.text else rules.trimQuestions(rules.polish(f.text, gender))
         if (inMode || f.replaced || text != reply) emit("reply", "state" to "replace", "text" to text, "replaced" to f.replaced)
     }
 
