@@ -76,6 +76,36 @@ class SafetyParity(unittest.TestCase):
         self.assertEqual(bad, [])
 
 
+
+class RulesParity(unittest.TestCase):
+    """Same cases as the Kotlin ChatRulesTest."""
+    cases = json.loads((HERE.parent / "app/src/test/resources/chat_rules_cases.json").read_text(encoding="utf-8"))
+
+    def test_conversations(self):
+        import chat_rules
+        for c in self.cases["conversations"]:
+            r = chat_rules.ChatRules()
+            for i, step in enumerate(c["steps"]):
+                d = r.on_user_message(step["user"], c["gender"], c.get("mode", False))
+                e, where = step["expect"], f"{c['name']} step {i}: {step['user']}"
+                self.assertEqual(d.name if d.kind == "FIXED" else None, e["fixed"], where)
+                self.assertEqual(bool(d.note), e["note"], where)
+                self.assertEqual(d.after is not None, e["after"], where)
+                self.assertEqual(d.exercise["id"] if d.exercise else None, e["exercise"], where)
+
+    def test_trim(self):
+        import chat_rules
+        for c in self.cases["trim"]:
+            self.assertEqual(chat_rules.ChatRules.trim_questions(c["reply"]), c["text"])
+
+    def test_state_survives_save_and_restore(self):
+        import chat_rules
+        a = chat_rules.ChatRules()
+        a.on_user_message("ماما ماتت امبارح", "f")
+        b = chat_rules.ChatRules()
+        b.restore(a.save())
+        self.assertTrue(b.on_user_message("قلقانة", "f").note)
+
 class SessionParity(unittest.TestCase):
     """Same cases as the Kotlin SafetySessionTest."""
     cases = json.loads((HERE.parent / "app/src/test/resources/safety_session_cases.json").read_text(encoding="utf-8"))

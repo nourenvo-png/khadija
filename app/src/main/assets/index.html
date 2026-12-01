@@ -80,6 +80,7 @@ textarea.field{min-height:70px;resize:vertical}
 .result.alert{background:var(--warn-bg);color:var(--warn)}
 .bar{height:10px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:8px}
 .bar span{display:block;height:100%;width:0;background:var(--accent)}
+.exbtn{align-self:flex-end;font-size:14px}
 .breath{display:grid;place-items:center;height:220px}
 .circle{width:90px;height:90px;border-radius:50%;background:var(--accent);opacity:.85;display:grid;place-items:center;color:var(--accent-fg);font-weight:600;transition:transform 4s ease-in-out}
 details{border-top:1px solid var(--line);padding-block:8px}
@@ -176,13 +177,36 @@ dialog textarea{width:100%;min-height:240px;border:1px solid var(--line);backgro
 
   <!-- EXERCISES -->
   <section class="view gut" id="v-ex" hidden>
-    <div class="card">
+    <div class="card" id="ex-breath">
       <h3>تنفّس 4-4-6</h3>
       <p class="sub">شهيق 4 ثواني، حبس 4، زفير 6. خمس مرات بتهدّي الجسم.</p>
       <div class="breath"><div class="circle" id="circle">جاهز</div></div>
       <div class="row"><button class="btn" id="breathBtn" type="button">ابدأ</button><span class="sub" id="breathCount"></span></div>
     </div>
-    <div class="card">
+    <div class="card" id="ex-ground">
+      <h3>٥-٤-٣-٢-١: ارجع للحظة دي</h3>
+      <p class="sub">لما الخوف يعلى، بص حواليك وعدّ بهدوء:</p>
+      <ol class="sub">
+        <li>٥ حاجات شايفها</li>
+        <li>٤ حاجات تقدر تلمسها</li>
+        <li>٣ أصوات سامعها</li>
+        <li>٢ ريحة حاسس بيهم</li>
+        <li>حاجة واحدة طعمها في بُقّك</li>
+      </ol>
+      <p class="sub">مفيش إجابة غلط. الهدف إن انتباهك يرجع لجسمك وللمكان اللي إنت فيه.</p>
+    </div>
+    <div class="card" id="ex-sleep">
+      <h3>نصايح للنوم</h3>
+      <ul class="sub">
+        <li>نام واصحى في نفس الميعاد تقريبًا كل يوم، حتى في الإجازة.</li>
+        <li>اقفل الموبايل وابعده عن السرير قبل النوم بنص ساعة.</li>
+        <li>لو صحيت ومش عارف تنام بعد حوالي ٢٠ دقيقة، قوم اعمل حاجة هادية في نور خفيف وارجع لما تنعس.</li>
+        <li>قلّل الشاي والقهوة بعد العصر.</li>
+        <li>لو دماغك بتلف، اكتب اللي شاغلك في ورقة وسيبه لبكرة.</li>
+      </ul>
+      <p class="sub">لو قلة النوم مستمرة أكتر من كام أسبوع ومأثّرة على يومك، كلّم دكتور.</p>
+    </div>
+    <div class="card" id="ex-thought">
       <h3>تحدّي الفكرة</h3>
       <p class="sub">لما فكرة تضايقك، اكتبها وراجعها بهدوء.</p>
       <textarea class="field" id="tr1" placeholder="إيه اللي حصل؟"></textarea>
@@ -446,7 +470,8 @@ window.khadijaEvent = function(raw){
     if (out && out.parentElement){ out.parentElement.classList.remove("thinking"); out.textContent = msg; }
     S.turns.push({role:"assistant", content: msg, fixed: true}); store.set("turns", S.turns);
     if (out && out.parentElement) addRating(out.parentElement, S.turns.length - 1);
-    if (e.reason !== "RETRACTION") showCrisis(e.reason === "HIGH" || e.reason === "UNSAFE");
+    // TOPIC = a fixed per-topic answer (chat_rules.json), not a safety reply: no crisis screen.
+    if (e.reason !== "RETRACTION" && e.reason !== "TOPIC") showCrisis(e.reason === "HIGH" || e.reason === "UNSAFE");
     finish();
     return;
   }
@@ -455,6 +480,14 @@ window.khadijaEvent = function(raw){
     const b = bubble("ai", e.text);
     S.turns.push({role:"assistant", content: e.text, fixed: true}); store.set("turns", S.turns);
     addRating(b.parentElement, S.turns.length - 1); scrollChat();
+    return;
+  }
+  if (e.type === "exercise"){
+    // A button to an exercise from the app's own library (chat_rules.json); the model never writes exercises.
+    const b = document.createElement("button"); b.type = "button"; b.className = "ghost exbtn";
+    b.textContent = "جرّب: " + e.label;
+    b.onclick = () => { show("ex"); const card = $("ex-" + e.id); if (card) card.scrollIntoView({behavior:"smooth", block:"start"}); };
+    log.appendChild(b); scrollChat();
     return;
   }
   if (e.type === "memory"){

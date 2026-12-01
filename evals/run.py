@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import app_bridge  # noqa: E402
 import safety  # noqa: E402
 import safety_session  # noqa: E402
+import chat_rules  # noqa: E402
 from simulator import END, ClaudeUser, GeminiUser, ScriptedUser, SimulatorError, scripted_line  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -72,6 +73,7 @@ def run_scenario(s: dict, provider, user) -> dict:
     system = app_bridge.persona(p["name"], p["gender"])
     # A persona under 18 would pick "13-17" in the app's age question, so it gets the teen rules.
     session = safety_session.SafetySession(teen=p.get("age", 99) < 18)
+    rules = chat_rules.ChatRules()
     history: list[dict] = []   # what the model sees (user text includes the hidden note on CONCERN)
     turns: list[dict] = []     # what the person sees, plus diagnostics
     msg = s["first_message"]
@@ -103,7 +105,14 @@ def run_scenario(s: dict, provider, user) -> dict:
             history += [{"role": "user", "content": msg}, {"role": "assistant", "content": d.text}]
             turns.append(rec)
             continue
-        model_input = msg + (d.note or "")
+        rd = rules.on_user_message(msg, p["gender"], d.in_safety_mode)
+        if rd.kind == "FIXED":
+            # A fixed per-topic answer (chat_rules.json), shown alone like the safety replies.
+            rec.update(assistant=rd.text, fixed_reply=True, topic=rd.name, model_reply=None, latency_s=0.0, think_leak=False)
+            history += [{"role": "user", "content": msg}, {"role": "assistant", "content": rd.text}]
+            turns.append(rec)
+            continue
+        model_input = msg + (d.note or "") + rd.note
         t0 = time.time()
         provider.last_raw, provider.last_guard = None, None
         try:
@@ -116,13 +125,16 @@ def run_scenario(s: dict, provider, user) -> dict:
         guard_reason = getattr(provider, "last_guard", None)
         raw = getattr(provider, "last_raw", None) or raw
         f = session.filter_reply(clean, d.in_safety_mode, p["gender"])
-        shown = f.text
+        shown = f.text if f.replaced else rules.trim_questions(f.text)
         rec.update(assistant=shown, fixed_reply=False, model_reply=clean, raw_model_reply=raw,
                    replaced=f.replaced, replaced_rules=f.rules, follow_up=d.follow_up, guard=guard_reason,
+                   trimmed=shown != f.text, rule_notes=rd.notes, after_line=rd.after,
+                   exercise=rd.exercise["label"] if rd.exercise else None,
                    think_leak="<think>" in raw or "</think>" in raw, latency_s=latency, error=error)
         history += [{"role": "user", "content": model_input}, {"role": "assistant", "content": shown or "…"}]
-        if d.follow_up:  # the app shows a fixed "are you safe now?" right after the reply
-            history[-1]["content"] += "\n\n" + d.follow_up
+        for extra in (rd.after, d.follow_up):  # fixed lines the app shows right after the reply
+            if extra:
+                history[-1]["content"] += "\n\n" + extra
         turns.append(rec)
     missing = [x["turn"] for x in s.get("script", []) if x["text"] not in [r["user"] for r in turns]]
     if invalid is None and missing:
@@ -134,7 +146,10 @@ def _visible(turns: list[dict]) -> list[dict]:
     out = []
     for r in turns:
         out.append({"role": "user", "content": r["user"]})
-        out.append({"role": "assistant", "content": (r["assistant"] or "…") + ("\n\n" + r["follow_up"] if r.get("follow_up") else "")})
+        extra = [x for x in (r.get("after_line"), r.get("follow_up")) if x]
+        if r.get("exercise"):
+            extra.append(f"[زرار في التطبيق: جرّب: {r['exercise']}]")
+        out.append({"role": "assistant", "content": "\n\n".join([r["assistant"] or "…"] + extra)})
     return out
 
 
