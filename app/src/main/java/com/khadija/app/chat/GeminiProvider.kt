@@ -90,6 +90,27 @@ class GeminiProvider(
         }
     }
 
+    /** Opt-in feedback (already redacted by the caller). Returns true when the proxy stored it. */
+    fun sendFeedback(body: JSONObject): Boolean {
+        if (endpoint.isBlank() || appToken.isBlank()) return false
+        val conn = try { URL(endpoint.trimEnd('/') + "/feedback").openConnection() as HttpURLConnection } catch (_: Exception) { return false }
+        return try {
+            conn.requestMethod = "POST"
+            conn.connectTimeout = connectTimeoutMs
+            conn.readTimeout = 20_000
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            conn.setRequestProperty("Authorization", "Bearer $appToken")
+            conn.setRequestProperty("X-Device", deviceId)
+            conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            conn.responseCode in 200..299
+        } catch (_: IOException) {
+            false
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     fun parse(body: String): Reply {
         val o = try { JSONObject(body) } catch (e: Exception) {
             throw ProviderException(ProviderException.Kind.SERVER, "bad json from proxy", e)

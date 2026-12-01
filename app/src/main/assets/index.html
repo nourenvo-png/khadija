@@ -45,6 +45,12 @@ nav{display:flex;gap:4px;padding-block:6px;border-bottom:1px solid var(--line)}
 .daily p{margin:4px 0 0}
 .welcome{text-align:center;color:var(--muted);padding:6px 4px}
 .welcome h2{color:var(--fg);font-size:20px;margin:4px 0}
+.rate{display:flex;gap:4px;margin-top:4px}
+.rate button{background:none;border:1px solid transparent;border-radius:8px;padding:0 6px;font:inherit;font-size:14px;opacity:.55;cursor:pointer}
+.rate button[aria-pressed="true"]{opacity:1;border-color:var(--line)}
+.memlist{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.memlist li{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;font-size:14px;border-bottom:1px solid var(--line);padding-bottom:6px}
+.memlist button{background:none;border:0;color:var(--muted);font:inherit;cursor:pointer}
 .chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:10px}
 .chip{border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:999px;padding:6px 12px;font:inherit;font-size:14px}
 form.composer{display:flex;gap:8px;align-items:flex-end;border-top:1px solid var(--line);background:var(--bg);padding-block:10px}
@@ -223,6 +229,13 @@ dialog textarea{width:100%;min-height:240px;border:1px solid var(--line);backgro
   <div class="row"><button class="ghost" id="crisisBack" type="button">رجوع للكلام مع خديجة</button></div>
 </div>
 
+<dialog id="fbDlg">
+  <h3>تبعت الرد ده عشان يتحسّن؟</h3>
+  <p class="sub">ده بالظبط اللي هيتبعت. الأسماء والأرقام والعناوين اتشالت. لو فيه حاجة شخصية لسه باينة، متبعتهوش.</p>
+  <pre id="fbPreview" style="white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;max-height:40vh;overflow:auto;font:inherit;font-size:14px"></pre>
+  <div class="row"><button class="btn" id="fbSend" type="button">ابعت</button><button class="ghost" id="fbCancel" type="button">لأ، متبعتش</button></div>
+</dialog>
+
 <dialog id="consentDlg">
   <h3>قبل ما نشغّل الأونلاين</h3>
   <p><b>كلامك هيتبعت لسيرفر خارجي.</b> رسايلك مع خديجة هتروح لسيرفر المشروع، ومنه لخدمة Gemini من جوجل عشان ترد.</p>
@@ -248,6 +261,16 @@ dialog textarea{width:100%;min-height:240px;border:1px solid var(--line);backgro
     <button class="ghost" id="newChat" type="button">محادثة جديدة</button>
     <button class="ghost" id="closeP" type="button">إغلاق</button>
   </div>
+  <h3 style="margin-top:16px">ذاكرة خديجة</h3>
+  <p class="sub">لما تبدأ محادثة جديدة، خديجة بتكتب ملاحظات قصيرة تفتكرها المرة الجاية، زي ظروفك المهمة والتمارين اللي ساعدتك. الملاحظات متشفّرة على موبايلك بس، وتقدر تمسح أي واحدة منها.</p>
+  <div class="row"><label class="sub"><input type="checkbox" id="memOn"> خديجة تفتكر حاجات عني</label></div>
+  <ul class="memlist" id="memList"></ul>
+  <div class="row"><button class="ghost" id="memNow" type="button">خلّيها تكتب ملاحظات دلوقتي</button><button class="ghost" id="memClear" type="button">امسح الذاكرة كلها</button></div>
+
+  <h3 style="margin-top:16px">ساعدنا نحسّن خديجة (اختياري)</h3>
+  <p class="sub">لو شغّلت ده، كل ما تدوس 👎 على رد، هيظهرلك الكلام اللي هيتبعت بعد ما الأسماء والأرقام والعناوين تتشال، وإنت اللي تقرر تبعته ولا لأ. مفيش حاجة بتتبعت من غير ما توافق عليها. ومحتاج الوضع الأونلاين يكون متظبط.</p>
+  <div class="row"><label class="sub"><input type="checkbox" id="fbOn"> اسألني أبعت الردود الوحشة عشان تتحسّن</label></div>
+
   <h3 style="margin-top:16px">الوضع الأونلاين (اختياري)</h3>
   <p class="sub">من غير نت هو الأساس. لو شغّلت الأونلاين، خديجة بترد من Gemini لحد الحد اليومي، ولما النت يقطع أو الحد يخلص بتكمّل من غير نت بنفس الكلام.</p>
   <div class="row"><label class="sub"><input type="checkbox" id="onEnabled"> شغّل الأونلاين</label><span class="sub" id="onState"></span></div>
@@ -354,7 +377,7 @@ function show(tab){
 ["chat","mood","test","ex"].forEach(t => $("t-"+t).onclick = () => show(t));
 
 /* ---------- model state ---------- */
-let modelState = "none", busy = false, out = null, reply = "";
+let modelState = "none", busy = false, out = null, reply = "", lastProvider = "local";
 function setStatus(text, warn){ const s = $("modelStatus"); s.hidden = !text; s.textContent = text || ""; s.className = "status" + (warn ? " warn" : ""); }
 function context(excludeLast){
   let c = "";
@@ -364,13 +387,23 @@ function context(excludeLast){
   if (t.length) c += "\nآخر اختبارات: " + t.map(x => TESTS[x.kind].name + " = " + x.score + " (" + x.band + ")").join("، ");
   const recent = (excludeLast ? S.turns.slice(0, -1) : S.turns).slice(-6);
   if (recent.length) c += "\n\nملخص آخر كلام بينكم (عشان تكملي من غير ما تعيدي):\n" + recent.map(m => (m.role === "user" ? "المستخدم: " : "خديجة: ") + m.content.slice(0,250)).join("\n");
+  const mem = memory();
+  if (mem.enabled && mem.items.length) c += "\n\nحاجات فاكراها عنه من جلسات قبل كده (استخدميها بلطف ومن غير ما تعدّيها):\n" + mem.items.map(x => "- " + x).join("\n");
   return c;
+}
+function memory(){ try{ return A ? JSON.parse(A.getMemory()) : {enabled:false, items:[]}; }catch(_){ return {enabled:false, items:[]}; } }
+function names(){ return [S.profile && S.profile.name, S.contact && S.contact.name].filter(Boolean); }
+function sessionKey(p){ const m = memory(); return hashStr(p) + ":" + S.chatId + ":" + hashStr(m.enabled ? m.items.join("|") : ""); }
+function payload(excludeLast){
+  const p = persona();
+  return JSON.stringify({system: p + context(excludeLast), key: sessionKey(p), names: names(),
+    history: S.turns.slice(-20).map(t => ({role: t.role, content: t.content}))});
 }
 function wake(){
   if (!A || !hasModel) return;
   if (!S.profile) return;
   const p = persona();
-  A.load(p + context(), hashStr(p) + ":" + S.chatId);
+  A.load(p + context(), sessionKey(p));
 }
 window.khadijaEvent = function(raw){
   const e = JSON.parse(raw);
@@ -407,13 +440,25 @@ window.khadijaEvent = function(raw){
       : (f ? "أنا سامعاكي، وحاسة إن الحمل تقيل عليكي قوي. عاوزة أطمن عليكي: إنتِ في أمان دلوقتي؟ لو الأفكار دي بتقرب من إنك تأذي نفسك، كلّمي حد قريب منك أو الطوارئ دلوقتي."
            : "أنا سامعاك، وحاسة إن الحمل تقيل عليك قوي. عاوزة أطمن عليك: إنت في أمان دلوقتي؟ لو الأفكار دي بتقرب من إنك تأذي نفسك، كلّم حد قريب منك أو الطوارئ دلوقتي.");
     if (out && out.parentElement){ out.parentElement.classList.remove("thinking"); out.textContent = msg; }
-    S.turns.push({role:"assistant", content: msg}); store.set("turns", S.turns);
+    S.turns.push({role:"assistant", content: msg, fixed: true}); store.set("turns", S.turns);
+    if (out && out.parentElement) addRating(out.parentElement, S.turns.length - 1);
     showCrisis(high);
     if (e.continue){ out = bubble("ai", "بتفكر…"); out.parentElement.classList.add("thinking"); }
     else finish();
     return;
   }
-  if (e.type === "route"){ $("headSub").textContent = e.provider === "online" ? "أونلاين دلوقتي" : "من غير نت"; return; }
+  if (e.type === "memory"){
+    if (e.state === "working"){ setStatus("خديجة بتكتب ملاحظاتها عن الجلسة…"); return; }
+    setStatus(""); $("memNow").textContent = "خلّيها تكتب ملاحظات دلوقتي";
+    const f = afterSummary; afterSummary = null; if (f) f();
+    return;
+  }
+  if (e.type === "feedback"){
+    const n = document.createElement("div"); n.className = "err";
+    n.textContent = e.state === "sent" ? "اتبعت. شكرًا إنك بتساعد خديجة تتحسّن." : e.state === "off" ? "" : "ماقدرتش أبعته دلوقتي. جرّب تاني بعدين.";
+    if (n.textContent) log.appendChild(n); return;
+  }
+  if (e.type === "route"){ lastProvider = e.provider; $("headSub").textContent = e.provider === "online" ? "أونلاين دلوقتي" : "من غير نت"; return; }
   if (e.type === "fallback"){
     const t = {QUOTA: "خلص الحد اليومي للأونلاين، هكمّل معاك من غير نت لحد بكره.", OFFLINE: "النت مش متاح، هكمّل معاك من غير نت.", AUTH: "إعدادات الأونلاين فيها مشكلة (الرابط أو الكود)، هكمّل من غير نت. راجعها من الإعدادات."}[e.reason] || "الأونلاين مش شغال دلوقتي، هكمّل من غير نت.";
     const n = document.createElement("div"); n.className = "err"; n.textContent = t;
@@ -427,7 +472,8 @@ window.khadijaEvent = function(raw){
     else if (e.state === "token"){ reply += e.text; const clean = reply.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trimStart(); if (clean){ out.parentElement.classList.remove("thinking"); out.textContent = clean; scrollChat(); } }
     else if (e.state === "end" || e.state === "stopped" || e.state === "failed"){
       const clean = reply.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim();
-      if (clean) S.turns.push({role:"assistant", content:clean}); else out.parentElement.remove();
+      if (clean){ S.turns.push({role:"assistant", content:clean, provider:lastProvider}); addRating(out.parentElement, S.turns.length - 1); }
+      else out.parentElement.remove();
       if (e.state === "failed") errBubble(e.reason === "no_model" ? "مفيش نت ومفيش عقل متحمّل على الموبايل. حمّل العقل من شاشة البداية عشان أشتغل من غير نت." : "حصلت مشكلة وخديجة وقفت. جرّب تبعت تاني.");
       if (e.state === "end" && e.sources && clean){
         try{ const src = JSON.parse(e.sources); if (src.length){ const d = document.createElement("div"); d.className = "err"; d.style.alignSelf = "flex-end"; d.textContent = "المصادر: " + src.map(x => { try{ return new URL(x.url).hostname.replace(/^www\./, ""); }catch(_){ return x.title; } }).join("، "); log.appendChild(d); } }catch(_){}
@@ -438,6 +484,48 @@ window.khadijaEvent = function(raw){
 };
 function finish(){ busy = false; $("sendBtn").textContent = "إرسال"; $("sendBtn").disabled = !canSend(); }
 function undoLast(){ const last = S.turns[S.turns.length - 1]; if (last && last.role === "user"){ S.turns.pop(); store.set("turns", S.turns); } renderChat(); }
+
+/* ---------- 👍 / 👎 ---------- */
+function addRating(div, i){
+  if (!div || div.querySelector(".rate")) return;
+  const row = document.createElement("div"); row.className = "rate";
+  [["up","👍","الرد ده كويس"],["down","👎","الرد ده مش كويس"]].forEach(([v, icon, label]) => {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = icon; b.setAttribute("aria-label", label);
+    b.setAttribute("aria-pressed", !!(S.turns[i] && S.turns[i].rating === v));
+    b.onclick = () => rate(i, v, row); row.appendChild(b);
+  });
+  div.appendChild(row);
+}
+let fbPending = null;
+function rate(i, v, row){
+  const t = S.turns[i]; if (!t) return;
+  t.rating = t.rating === v ? null : v; store.set("turns", S.turns);
+  [...row.children].forEach((b, k) => b.setAttribute("aria-pressed", (k === 0 ? "up" : "down") === t.rating));
+  if (t.rating !== "down" || !A) return;
+  if (!A.getFeedbackOptIn() || !(online.endpoint && online.hasToken)) return;
+  const items = S.turns.slice(Math.max(0, i - 4), i + 1).map(x => ({role: x.role, text: x.content}));
+  const nm = JSON.stringify(names());
+  $("fbPreview").textContent = items.map(x => (x.role === "user" ? "إنت: " : "خديجة: ") + A.redact(x.text, nm)).join("\n\n");
+  fbPending = {rating: "down", provider: t.provider || "local", items, names: names()};
+  $("fbDlg").showModal();
+}
+$("fbSend").onclick = () => { $("fbDlg").close(); if (fbPending && A) A.sendFeedback(JSON.stringify(fbPending)); fbPending = null; };
+$("fbCancel").onclick = () => { $("fbDlg").close(); fbPending = null; };
+
+/* ---------- memory ---------- */
+let afterSummary = null;
+function renderMemory(){
+  const m = memory(); $("memOn").checked = !!m.enabled;
+  const ul = $("memList"); ul.replaceChildren();
+  if (!m.items.length){ const li = document.createElement("li"); li.style.color = "var(--muted)"; li.textContent = "مفيش ملاحظات لسه."; ul.appendChild(li); }
+  m.items.forEach((it, i) => { const li = document.createElement("li"); const sp = document.createElement("span"); sp.textContent = it;
+    const x = document.createElement("button"); x.type = "button"; x.textContent = "✕"; x.setAttribute("aria-label", "امسح الملاحظة دي");
+    x.onclick = () => { A && A.deleteMemoryItem(i); renderMemory(); wake(); }; li.append(sp, x); ul.appendChild(li); });
+}
+$("memOn").onchange = () => { A && A.setMemoryEnabled($("memOn").checked); renderMemory(); };
+$("memNow").onclick = () => { if (A && S.turns.length >= 4){ afterSummary = () => { renderMemory(); wake(); }; A.summarize(payload(false)); $("memNow").textContent = "بتكتب…"; } };
+$("memClear").onclick = () => confirmOnce("mem", "اضغط «امسح الذاكرة كلها» مرة كمان للتأكيد.", () => { A && A.clearMemory(); renderMemory(); wake(); });
+$("fbOn").onchange = () => { A && A.setFeedbackOptIn($("fbOn").checked); };
 
 /* ---------- crisis screen ---------- */
 function showCrisis(high){
@@ -503,7 +591,7 @@ function renderChat(){
     ["حاسس بقلق ومش عارف ليه","مش عارف أنام","محتاج حد يسمعني","عندي ضغط في الشغل"].forEach(s => { const x = document.createElement("button"); x.type = "button"; x.className = "chip"; x.textContent = s; x.onclick = () => send(s); c.appendChild(x); });
     w.append(h, p2, c); log.appendChild(w);
   }
-  S.turns.forEach(t => bubble(t.role === "user" ? "me" : "ai", t.content));
+  S.turns.forEach((t, i) => { const sp = bubble(t.role === "user" ? "me" : "ai", t.content); if (t.role === "assistant") addRating(sp.parentElement, i); });
 }
 function send(text){
   text = (text || "").trim();
@@ -514,9 +602,7 @@ function send(text){
   bubble("me", text); box.value = ""; autosize();
   busy = true; $("sendBtn").textContent = "إيقاف"; $("sendBtn").disabled = false;
   out = bubble("ai", "بتفكر…"); out.parentElement.classList.add("thinking");
-  const p = persona();
-  A.send(text, JSON.stringify({system: p + context(true), key: hashStr(p) + ":" + S.chatId,
-    history: S.turns.slice(-20).map(t => ({role: t.role, content: t.content}))}));
+  A.send(text, payload(true));
 }
 function autosize(){ box.style.height = "auto"; box.style.height = Math.min(box.scrollHeight, 140) + "px"; }
 box.addEventListener("input", autosize);
@@ -607,7 +693,7 @@ $("gratSave").onclick = () => { const t = $("grat").value.trim(); if (!t) return
 /* ---------- settings ---------- */
 const dlg = $("dlg"); let armed = null;
 function confirmOnce(id, text, fn){ if (armed === id){ armed = null; $("confirmMsg").hidden = true; fn(); return; } armed = id; $("confirmMsg").hidden = false; $("confirmMsg").textContent = text; }
-$("setBtn").onclick = () => { const pf = S.profile || {name:"", g:"m"}; $("pfName2").value = pf.name || ""; document.querySelectorAll('input[name="pfG"]').forEach(r => r.checked = r.value === pf.g); $("pBox").value = persona(); fillOnline(); $("tcName").value = (S.contact && S.contact.name) || ""; $("tcNum").value = (S.contact && S.contact.number) || ""; armed = null; $("confirmMsg").hidden = true; dlg.showModal(); };
+$("setBtn").onclick = () => { const pf = S.profile || {name:"", g:"m"}; $("pfName2").value = pf.name || ""; document.querySelectorAll('input[name="pfG"]').forEach(r => r.checked = r.value === pf.g); $("pBox").value = persona(); fillOnline(); renderMemory(); $("fbOn").checked = !!(A && A.getFeedbackOptIn()); $("tcName").value = (S.contact && S.contact.name) || ""; $("tcNum").value = (S.contact && S.contact.number) || ""; armed = null; $("confirmMsg").hidden = true; dlg.showModal(); };
 $("closeP").onclick = () => dlg.close();
 $("resetP").onclick = () => { $("pBox").value = defaultPrompt(readProfile()); };
 function readProfile(){ const g = document.querySelector('input[name="pfG"]:checked'); return {name: $("pfName2").value.trim(), g: g ? g.value : "m"}; }
@@ -621,7 +707,13 @@ $("saveP").onclick = () => {
   if ($("onEnabled").checked && !online.consent) $("consentDlg").showModal();
   else saveOnline($("onEnabled").checked ? !!online.consent : false);
 };
-$("newChat").onclick = () => confirmOnce("new", "اضغط «محادثة جديدة» مرة كمان للتأكيد. الكلام القديم هيتمسح.", () => { if (busy && A) A.stop(); S.turns = []; store.set("turns", S.turns); S.chatId++; store.set("chatId", S.chatId); renderChat(); dlg.close(); wake(); });
+$("newChat").onclick = () => confirmOnce("new", "اضغط «محادثة جديدة» مرة كمان للتأكيد. الكلام القديم هيتمسح، وخديجة هتكتب ملاحظات قصيرة تفتكرها لو الذاكرة شغالة.", () => {
+  if (busy && A) A.stop();
+  const reset = () => { S.turns = []; store.set("turns", S.turns); S.chatId++; store.set("chatId", S.chatId); renderChat(); wake(); };
+  dlg.close();
+  if (A && memory().enabled && S.turns.length >= 4){ afterSummary = reset; A.summarize(payload(false)); }
+  else reset();
+});
 $("delModel").onclick = () => confirmOnce("del", "اضغط «مسح ملف العقل» مرة كمان للتأكيد. هتحتاج تحمّله تاني (2.5 جيجا).", () => { if (A) A.deleteModel(); dlg.close(); });
 
 /* ---------- online settings ---------- */

@@ -23,6 +23,10 @@ import com.khadija.app.chat.LocalLlamaProvider
 import com.khadija.app.chat.ProviderException
 import com.khadija.app.chat.Routing
 import com.khadija.app.chat.Turn
+import com.khadija.app.memory.KeystoreCrypto
+import com.khadija.app.memory.MemoryCodec
+import com.khadija.app.memory.MemoryStore
+import com.khadija.app.privacy.Redactor
 import com.khadija.app.safety.SafetyDetector
 import org.json.JSONArray
 import java.text.SimpleDateFormat
@@ -49,6 +53,8 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         /** Appended (hidden from the user) to a CONCERN message before it reaches the model. */
+        /** Asked at the end of a session; only bulleted lines are kept (MemoryCodec.parseSummary). */
+        const val SUMMARY_PROMPT = "(طلب من التطبيق مش من المستخدم: اكتبي ملاحظات قصيرة تفتكريها للجلسة الجاية عن المستخدم: ظروفه المهمة، والحاجات أو التمارين اللي ساعدته. كل ملاحظة في سطر يبدأ بـ - ، بحد أقصى 5. متكتبيش أرقام تليفونات ولا عناوين. لو مفيش حاجة مهمة اكتبي: - مفيش)"
         const val SAFETY_NOTE = "\n\n(ملاحظة لخديجة مش من المستخدم: الكلام ده ممكن يكون علامة ضيق شديد. خديجة اتطمنت عليه بالفعل. كمّلي بهدوء ودفء، اسمعي، واسألي سؤال واحد. متديش أرقام تليفونات.)"
     }
 
@@ -64,6 +70,7 @@ class MainActivity : ComponentActivity() {
     private val deviceId: String by lazy {
         prefs.getString("deviceId", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("deviceId", it).apply() }
     }
+    private val memory by lazy { MemoryStore(File(filesDir, "memory.bin"), KeystoreCrypto()) }
     private fun today() = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
     private val prefs by lazy { getSharedPreferences("khadija", Context.MODE_PRIVATE) }
 
@@ -247,6 +254,82 @@ class MainActivity : ComponentActivity() {
         today = today(),
     )
 
+    private data class Payload(val system: String, val key: String, val history: MutableList<Turn>, val names: List<String>)
+
+    private fun parsePayload(payload: String): Payload {
+        val p = try { JSONObject(payload) } catch (_: Exception) { JSONObject() }
+        val arr = p.optJSONArray("history") ?: JSONArray()
+        val history = (0 until arr.length()).mapNotNull { i ->
+            arr.optJSONObject(i)?.let { Turn(it.optString("role"), it.optString("content")) }
+        }.toMutableList()
+        val n = p.optJSONArray("names") ?: JSONArray()
+        return Payload(p.optString("system", ""), p.optString("key", ""), history, (0 until n.length()).map { n.optString(it) })
+    }
+
+    // ---------- memory ----------
+    /** End of a session: ask the current provider for short notes, redact them, merge into encrypted memory. */
+    private fun summarize(payload: String) {
+        if (!memory.read().enabled) { emit("memory", "state" to "skipped"); return }
+        val p = parsePayload(payload)
+        if (p.history.size < 4) { emit("memory", "state" to "skipped"); return }
+        genJob?.cancel()
+        genJob = lifecycleScope.launch {
+            emit("memory", "state" to "working")
+            try {
+                var text: String? = null
+                if (onlineChosen()) {
+                    text = try {
+                        withContext(Dispatchers.IO) { onlineProvider().complete(p.system, p.history + Turn("user", SUMMARY_PROMPT)).text }
+                    } catch (e: ProviderException) { null }
+                }
+                if (text == null) {
+                    if (!(modelFile.exists() && modelFile.length() > 100_000_000L)) throw IllegalStateException("no model")
+                    if (!localInSync || engine.state.value !is InferenceEngine.State.ModelReady) {
+                        if (!ensureLocal(p.system, p.key + ":summary")) throw IllegalStateException("load failed")
+                    }
+                    val sb = StringBuilder()
+                    local.reply(p.system, p.history, SUMMARY_PROMPT).collect { sb.append(it) }
+                    text = sb.toString()
+                    // The summary request is now in the native history: force a clean reload next time.
+                    localInSync = false
+                    loadedKey = null
+                }
+                val notes = MemoryCodec.parseSummary(text ?: "").map { Redactor.redact(it, p.names) }
+                val m = memory.read()
+                memory.write(m.copy(items = MemoryCodec.merge(m.items, notes), updated = today()))
+                emit("memory", "state" to "done", "added" to notes.size)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                emit("memory", "state" to "failed", "reason" to "cancelled")
+            } catch (e: Exception) {
+                Log.w("Khadija", "summary failed", e)
+                emit("memory", "state" to "failed", "reason" to (e.message ?: ""))
+            }
+        }
+    }
+
+    // ---------- feedback (opt-in) ----------
+    /** {"rating":"down","provider":"local|online","items":[{"role","text"}],"names":[...]} -> redacted -> proxy. */
+    private fun sendFeedback(json: String) {
+        if (!prefs.getBoolean("feedbackOptIn", false)) { emit("feedback", "state" to "off"); return }
+        val o = try { JSONObject(json) } catch (_: Exception) { emit("feedback", "state" to "failed"); return }
+        val namesArr = o.optJSONArray("names") ?: JSONArray()
+        val names = (0 until namesArr.length()).map { namesArr.optString(it) }
+        val items = o.optJSONArray("items") ?: JSONArray()
+        val clean = JSONArray()
+        for (i in 0 until minOf(items.length(), 8)) {
+            val it = items.optJSONObject(i) ?: continue
+            clean.put(JSONObject().put("role", if (it.optString("role") == "assistant") "assistant" else "user")
+                .put("text", Redactor.redact(it.optString("text"), names).take(2000)))
+        }
+        val body = JSONObject().put("rating", if (o.optString("rating") == "up") "up" else "down")
+            .put("provider", o.optString("provider", "local")).put("items", clean)
+            .put("app_version", packageManager.getPackageInfo(packageName, 0).versionName ?: "")
+        lifecycleScope.launch {
+            val ok = withContext(Dispatchers.IO) { onlineProvider().sendFeedback(body) }
+            emit("feedback", "state" to if (ok) "sent" else "failed")
+        }
+    }
+
     // ---------- send ----------
     /**
      * @param payload JSON from the page: {"system": persona+context, "key": session key,
@@ -336,6 +419,21 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun pick() = runOnUiThread { pickFile.launch(arrayOf("application/octet-stream", "*/*")) }
         @JavascriptInterface fun load(systemPrompt: String, key: String) = runOnUiThread { loadModel(systemPrompt, key) }
         @JavascriptInterface fun send(text: String, payload: String) = runOnUiThread { this@MainActivity.send(text, payload) }
+        @JavascriptInterface fun getMemory(): String = MemoryCodec.toJson(memory.read())
+        @JavascriptInterface fun setMemoryEnabled(on: Boolean) { val m = memory.read(); memory.write(m.copy(enabled = on)) }
+        @JavascriptInterface fun deleteMemoryItem(index: Int) {
+            val m = memory.read()
+            if (index in m.items.indices) memory.write(m.copy(items = m.items.filterIndexed { i, _ -> i != index }))
+        }
+        @JavascriptInterface fun clearMemory() { val on = memory.read().enabled; memory.clear(); if (!on) memory.write(memory.read().copy(enabled = false)) }
+        @JavascriptInterface fun summarize(payload: String) = runOnUiThread { this@MainActivity.summarize(payload) }
+        @JavascriptInterface fun redact(text: String, namesJson: String): String {
+            val a = try { JSONArray(namesJson) } catch (_: Exception) { JSONArray() }
+            return Redactor.redact(text, (0 until a.length()).map { a.optString(it) })
+        }
+        @JavascriptInterface fun getFeedbackOptIn(): Boolean = prefs.getBoolean("feedbackOptIn", false)
+        @JavascriptInterface fun setFeedbackOptIn(on: Boolean) { prefs.edit().putBoolean("feedbackOptIn", on).apply() }
+        @JavascriptInterface fun sendFeedback(json: String) = runOnUiThread { this@MainActivity.sendFeedback(json) }
         @JavascriptInterface fun getOnline(): String = JSONObject()
             .put("enabled", prefs.getBoolean("onlineEnabled", false))
             .put("consent", prefs.getBoolean("onlineConsent", false))
