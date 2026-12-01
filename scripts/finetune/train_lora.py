@@ -2,7 +2,7 @@
 """QLoRA fine-tune of Khadija's base model on data/train.jsonl. PREPARED, NOT RUN YET.
 
 Fits a free Google Colab T4 GPU (16 GB) for a 4B model in 4-bit.
-  python train_lora.py --base Qwen/Qwen3-4B-Instruct-2507
+  python train_lora.py --base google/gemma-3-4b-it
   python train_lora.py --base google/gemma-3-4b-it        # needs accepting Gemma's license on Hugging Face
 
 Output: out/<name>/adapter (LoRA weights only, a few dozen MB)
@@ -17,7 +17,7 @@ HERE = Path(__file__).resolve().parent
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--base", default="Qwen/Qwen3-4B-Instruct-2507")
+    ap.add_argument("--base", default="google/gemma-3-4b-it")
     ap.add_argument("--data", default=str(HERE / "data"))
     ap.add_argument("--name", default="khadija-lora")
     ap.add_argument("--epochs", type=float, default=2)

@@ -117,8 +117,8 @@ dialog textarea{width:100%;min-height:240px;border:1px solid var(--line);backgro
       <h3>أول مرة بس: نحمّل عقل خديجة</h3>
       <p class="sub">خديجة بتفكر جوه موبايلك نفسه. محتاجة ملف حجمه حوالي 2.5 جيجا، بيتحمّل مرة واحدة والنت شغال (يفضّل واي فاي). بعد كده تشتغل من غير نت خالص.</p>
       <div class="row">
-        <label class="sub"><input type="radio" name="mdl" value="qwen" checked> Qwen3 4B (أسرع)</label>
-        <label class="sub"><input type="radio" name="mdl" value="gemma"> Gemma 3 4B (ممكن عربيها أحسن)</label>
+        <label class="sub"><input type="radio" name="mdl" value="gemma" checked> Gemma 3 4B (عاميتها أحسن، مقترح)</label>
+        <label class="sub"><input type="radio" name="mdl" value="qwen"> Qwen3 4B (أسرع، بس عاميته أضعف)</label>
       </div>
       <label class="sub" for="urlBox" style="display:block;margin-top:10px">رابط الملف</label>
       <input class="field" id="urlBox" type="url" dir="ltr">
@@ -316,7 +316,7 @@ const MODELS = {
   qwen: "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
   gemma: "https://huggingface.co/unsloth/gemma-3-4b-it-GGUF/resolve/main/gemma-3-4b-it-Q4_K_M.gguf"
 };
-const DEFAULT_URL = MODELS.qwen;
+const DEFAULT_URL = MODELS.gemma;
 function defaultPrompt(p){
   const m = p.g !== "f";
   const who = p.name ? p.name : (m ? "صاحبك" : "صاحبتك");

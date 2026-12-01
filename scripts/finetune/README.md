@@ -17,12 +17,12 @@
 2. **التدريب** (على Colab):
    ```bash
    pip install -r scripts/finetune/requirements.txt
-   python scripts/finetune/train_lora.py --base Qwen/Qwen3-4B-Instruct-2507
+   python scripts/finetune/train_lora.py --base google/gemma-3-4b-it
    ```
    Gemma محتاج توافق على الرخصة بتاعته في Hugging Face الأول.
 3. **الدمج والتحويل لملف التطبيق:**
    ```bash
-   bash scripts/finetune/merge_and_convert.sh Qwen/Qwen3-4B-Instruct-2507 scripts/finetune/out/khadija-lora/adapter
+   bash scripts/finetune/merge_and_convert.sh google/gemma-3-4b-it scripts/finetune/out/khadija-lora/adapter
    ```
    هيطلّع `out/khadija-Q4_K_M.gguf`. حطه على الموبايل، ومن التطبيق اختار «عندي الملف على الموبايل».
 4. **قبل ما تستخدمه (إجباري):** شغّل الاختبارات على الملف الجديد وقارنه بالأصلي:

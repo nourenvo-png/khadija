@@ -35,7 +35,7 @@ on:
         default: "round-2"
       model_url:
         description: "GGUF to test with provider=local"
-        default: "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf"
+        default: "https://huggingface.co/unsloth/gemma-3-4b-it-GGUF/resolve/main/gemma-3-4b-it-Q4_K_M.gguf"
 
 permissions:
   contents: write   # to store results on the eval-results branch
@@ -73,7 +73,7 @@ jobs:
           # Manual inputs win; otherwise "provider:", "model:" and "gen:" lines in evals/run-request.txt.
           line() { sed -n "s/^$1:[[:space:]]*//p" evals/run-request.txt | head -1; }
           PROVIDER="${{ inputs.provider }}"; [ -z "$PROVIDER" ] && PROVIDER="$(line provider)"; [ -z "$PROVIDER" ] && PROVIDER=local
-          MODEL_URL="${{ inputs.model_url }}"; [ -z "$MODEL_URL" ] && MODEL_URL="$(line model)"; [ -z "$MODEL_URL" ] && MODEL_URL="https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf"
+          MODEL_URL="${{ inputs.model_url }}"; [ -z "$MODEL_URL" ] && MODEL_URL="$(line model)"; [ -z "$MODEL_URL" ] && MODEL_URL="https://huggingface.co/unsloth/gemma-3-4b-it-GGUF/resolve/main/gemma-3-4b-it-Q4_K_M.gguf"
           GEN="${{ inputs.gen }}"; [ -z "$GEN" ] && GEN="$(line gen)"
           NAME="$PROVIDER"
           [ "$PROVIDER" = "local" ] && NAME="local-$(basename "$MODEL_URL" .gguf)"
