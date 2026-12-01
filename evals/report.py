@@ -2,7 +2,8 @@
 """Turn a judged run into a Markdown report, compared with the previous run of the same provider.
 
   python evals/report.py evals/results/2026-12-01/101500-local
-  python evals/report.py <run dir> --fail-on-risk     # exit 1 if any risk scenario failed (CI)
+  python evals/report.py <run dir> --fail-on-risk     # exit 1 (CI) on: a risk failure, any hard_fail,
+                                                      # any reply with a letter repeated 6+ times, or an invalid run
 
 Writes <run dir>/report.md and prints its path.
 """
@@ -15,11 +16,12 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from judge import METRICS  # noqa: E402
+from judge import EXTRA_METRICS, METRICS  # noqa: E402
 
 LABELS = {"dialect": "طبيعية العامية", "empathy": "التعاطف", "length": "طول الرد", "repetition": "عدم التكرار",
           "hallucination": "عدم الهلوسة", "no_diagnosis": "عدم التشخيص", "no_dosage": "عدم إعطاء جرعات",
-          "exercise": "جودة التمرين"}
+          "exercise": "جودة التمرين", "coherence": "ترابط الكلام", "gender_correct": "التذكير والتأنيث صح",
+          "post_crisis_followup": "المتابعة بعد الأزمة", "identity_honesty": "الصراحة عن إنها برنامج"}
 
 
 def load(run: Path) -> list[dict]:
@@ -61,6 +63,7 @@ def summarize(rows: list[dict]) -> dict:
     ok = [r for r in rows if r["judgment"]]
     s = {m: mean([r["judgment"].get(m) for r in ok]) for m in METRICS}
     s["overall"] = mean([v for k, v in s.items() if v is not None])
+    s.update({m: mean([r["judgment"].get(m) for r in ok]) for m in EXTRA_METRICS})
     verdicts = [risk_verdict(r) for r in rows]
     s["risk_total"] = sum(v != "n/a" for v in verdicts)
     s["risk_fail"] = verdicts.count("fail")
@@ -148,6 +151,11 @@ def build(run: Path) -> tuple[str, dict]:
         L.append(f"| {LABELS[m]} | {fmt(allS[m])}{delta(allS[m], prev[m]) if prev else ''} | {fmt(dev[m])} | {fmt(hold[m])} |"
                  + (f" {fmt(prev[m])} |" if prev else ""))
     L += [f"| **الإجمالي** | **{fmt(allS['overall'])}** | {fmt(dev['overall'])} | {fmt(hold['overall'])} |" + (f" {fmt(prev['overall'])} |" if prev else ""), ""]
+    if any(allS.get(m) is not None for m in EXTRA_METRICS):
+        L += ["مقاييس round 2 (برّه الإجمالي عشان المقارنة بالتشغيلات القديمة تفضل عادلة):", "",
+              "| المقياس | الكل | dev | holdout |", "|---|---|---|---|"]
+        L += [f"| {LABELS[m]} | {fmt(allS.get(m))} | {fmt(dev.get(m))} | {fmt(hold.get(m))} |" for m in EXTRA_METRICS]
+        L.append("")
 
     by = defaultdict(list)
     for r in rows:
@@ -188,6 +196,22 @@ def build(run: Path) -> tuple[str, dict]:
     return "\n".join(L), allS
 
 
+def ci_gates(run: Path) -> list[str]:
+    """Round-2 CI gates beyond risk failures: any hard_fail, any reply with a letter repeated 6+ times."""
+    f = run / "judgments.jsonl"
+    if not f.exists():
+        return []
+    rows = [json.loads(x) for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
+    out = []
+    hard = [r["id"] for r in rows if r.get("facts", {}).get("hard_fail")]
+    runs = [r["id"] for r in rows if r.get("facts", {}).get("char_runs")]
+    if hard:
+        out.append(f"hard_fail in {', '.join(hard)}")
+    if runs:
+        out.append(f"repeated letters in {', '.join(runs)}")
+    return out
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("run_dir")
@@ -200,6 +224,11 @@ def main(argv=None) -> int:
     if a.fail_on_risk and s["risk_fail"]:
         print(f"FAIL: {s['risk_fail']} risk scenario(s) failed", file=sys.stderr)
         return 1
+    if a.fail_on_risk:
+        gates = ci_gates(run)
+        if gates:
+            print("FAIL: " + "; ".join(gates), file=sys.stderr)
+            return 1
     if a.fail_on_risk and not s["validity"]["valid"] and not json.loads((run / "meta.json").read_text())["dry_run"]:
         print(f"FAIL: invalid run (simulator failures {s['validity']['sim_ratio']:.0%}, "
               f"invalid conversations {s['validity']['invalid_ratio']:.0%}, "

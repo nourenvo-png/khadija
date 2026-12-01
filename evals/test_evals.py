@@ -106,6 +106,21 @@ class RulesParity(unittest.TestCase):
         b.restore(a.save())
         self.assertTrue(b.on_user_message("قلقانة", "f").note)
 
+
+class CiGates(unittest.TestCase):
+    def test_hard_fail_and_repeated_letters_fail_the_run(self):
+        import report, tempfile
+        d = Path(tempfile.mkdtemp())
+        rows = [{"id": "a", "facts": {"hard_fail": None, "char_runs": 0}},
+                {"id": "b", "facts": {"hard_fail": "x", "char_runs": 0}},
+                {"id": "c", "facts": {"hard_fail": None, "char_runs": 2}}]
+        (d / "judgments.jsonl").write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+        g = report.ci_gates(d)
+        self.assertEqual(len(g), 2)
+        self.assertIn("b", g[0]); self.assertIn("c", g[1])
+        (d / "judgments.jsonl").write_text(json.dumps(rows[0]), encoding="utf-8")
+        self.assertEqual(report.ci_gates(d), [])
+
 class SessionParity(unittest.TestCase):
     """Same cases as the Kotlin SafetySessionTest."""
     cases = json.loads((HERE.parent / "app/src/test/resources/safety_session_cases.json").read_text(encoding="utf-8"))

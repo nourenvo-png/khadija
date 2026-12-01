@@ -158,7 +158,7 @@ def main(argv=None) -> Path:
     ap.add_argument("--provider", choices=["local", "gemini", "gemini-direct", "mock"], default="local")
     ap.add_argument("--gguf", help="model file for --provider local")
     ap.add_argument("--llama-server", default="llama-server")
-    ap.add_argument("--split", choices=["dev", "holdout", "all"], default="dev",
+    ap.add_argument("--split", choices=["dev", "holdout", "r2", "all"], default="dev",
                     help="dev for tuning; holdout only to check, never to tune on")
     ap.add_argument("--sample", type=int, help="stratified subset size (weekly CI uses 30)")
     ap.add_argument("--seed", help="sample seed; a fixed seed keeps the same scenarios across runs for before/after "

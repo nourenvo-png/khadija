@@ -23,9 +23,9 @@ on:
         description: "Number of scenarios (0 = all of the chosen split)"
         default: "30"
       split:
-        description: "dev, holdout or all"
+        description: "dev, holdout, r2 (8 round-2 scenarios) or all"
         type: choice
-        options: [dev, all, holdout]
+        options: [dev, r2, all, holdout]
         default: dev
       gen:
         description: "Eval-only sampling overrides, e.g. temperature=0.35,repeat_penalty=1.05 (empty = the app's settings)"
