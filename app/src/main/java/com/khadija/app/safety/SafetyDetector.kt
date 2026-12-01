@@ -72,7 +72,7 @@ object SafetyDetector {
                 o.getString("name") to Regex(expand(o.getString("pattern")))
             }
         }
-        return listOf("high", "concern", "retraction", "denial", "mode_risk", "output_always", "output_mode").associateWith { list(it) }
+        return listOf("high", "concern", "retraction", "denial", "mode_risk", "unsure_answer", "safe_answer", "output_always", "output_mode").associateWith { list(it) }
     }
 
     private val patterns by lazy { loadPatterns() }
@@ -101,6 +101,13 @@ object SafetyDetector {
     fun isRetraction(text: String): Boolean = matches("retraction", normalize(text)).isNotEmpty()
 
     fun isDenial(text: String): Boolean = matches("denial", normalize(text)).isNotEmpty()
+
+    /** Right after the app asked "are you safe?": an answer that is not a yes (don't know, nobody, alone). */
+    fun unsureAnswer(text: String): List<String> {
+        val t = normalize(text)
+        if (matches("safe_answer", t).isNotEmpty()) return emptyList()
+        return matches("unsure_answer", t)
+    }
 
     /** Phrases that are risky only right after a risk message ("أعمل كده في نفسي"). */
     fun modeRisk(text: String): List<String> = matches("mode_risk", normalize(text))

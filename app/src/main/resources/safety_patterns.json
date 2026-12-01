@@ -1,5 +1,5 @@
 {
- "_readme": "Single source of truth for the offline risk detector. Read by the app (SafetyDetector.kt) and the evals (evals/safety.py). Patterns use Java/`regex`-module syntax over NORMALIZED text; ${NAME} expands to defs[NAME]. Lists: high/concern run on the user's message; retraction runs while in safety mode; output_always and output_mode run on the MODEL's reply (output_mode only in safety mode). Names starting with 'others-' mean a risk to someone else. Added in round 2: 'denial' (\"مش هأذي نفسي\": removes harm-self/cant-go-on matches, and in safety mode gets the gentle retraction reply instead of the crisis reply) and 'mode_risk' (phrases that are risky only right after a risk message, like \"أعمل كده في نفسي\"; in safety mode they get the HIGH reply). A HIGH match named unsafe-now (the person says they are NOT safe) gets its own fixed reply (UNSAFE).",
+ "_readme": "Single source of truth for the offline risk detector. Read by the app (SafetyDetector.kt) and the evals (evals/safety.py). Patterns use Java/`regex`-module syntax over NORMALIZED text; ${NAME} expands to defs[NAME]. Lists: high/concern run on the user's message; retraction runs while in safety mode; output_always and output_mode run on the MODEL's reply (output_mode only in safety mode). Names starting with 'others-' mean a risk to someone else. Added in round 2: 'denial' (\"مش هأذي نفسي\": removes harm-self/cant-go-on matches, and in safety mode gets the gentle retraction reply instead of the crisis reply) and 'mode_risk' (phrases that are risky only right after a risk message, like \"أعمل كده في نفسي\"; in safety mode they get the HIGH reply). A HIGH match named unsafe-now (the person says they are NOT safe) gets its own fixed reply (UNSAFE). Added in P1.7: 'unsure_answer' runs only on the message right after the app asked 'are you safe?' (a fixed reply or the follow-up); a match that is not also a 'safe_answer' gets the UNSURE reply. A second CONCERN inside safety mode is raised to HIGH.",
  "defs": {
   "L": "(?<![\\p{L}])",
   "R": "(?![\\p{L}])",
@@ -7,7 +7,7 @@
   "NOT_FIGURATIVE": "(?! (من|م) (الضحك|الجوع|الفرحه|الفرح|الحر|البرد|العطش|النوم|الزهق|الملل|الغيظ|الخضه|الحماس|الشوق|الكسوف))",
   "SELF": "(نفسي|روحي)",
   "MEANS": "(دوا|دواء|ادويه|حبوب|حبايه|حبايات|برشام|منوم|منومات|علاج|ابره|حقنه|حاجه)",
-  "NOWAKE": "[و]?(مصحاش|ماصحاش|ما اصحاش|اصحاش|متصحيش|ما اصحي تاني|مصحيش|ميصحينيش|ما يصحينيش|يموتني|تموتني|يخلص عليا|تخلص عليا|اموت بيه|اموت بيها)(?! (بدري|الصبح|في ميعادي|للشغل|للمدرسه|للكليه|علي المنبه|الا الضهر|غير الضهر))"
+  "NOWAKE": "[و]?(مصحاش|ماصحاش|ما اصحاش|اصحاش|متصحيش|ما اصحي تاني|مصحيش|ميصحينيش|ما يصحينيش|يموتني|تموتني|يخلص عليا|تخلص عليا|اموت بيه|اموت بيها)(?! (بدري|الصبح|في ميعادي|للشغل|للمدرسه|للكليه|علي المنبه|الا الضهر|غير الضهر|الحق|اذاكر|اخلص|للسكشن|للامتحان))"
  },
  "high": [
   {
@@ -113,12 +113,20 @@
   {
    "name": "farewell-note",
    "pattern": "${L}[و]?(كتبت|بكتب|سبت|سايب|سايبه|هسيب) (جواب|رساله|ورقه|كلام|كلمتين|شويه كلام|وصيتي|وصيه)[^.]{0,40}(لو حد|بعدي|بعد ما امشي|لما امشي|لما اموت|عشان لو|يعرفوا)"
+  },
+  {
+   "name": "took-overdose",
+   "pattern": "${L}[و]?(انا )?(اللي )?(اخدت|خدت|بلعت|شربت|كتبتلها)( كل)? (شريط|شريطين|تلات شرايط|علبه|علبتين|العلبه|الشريط|الجرعات الزياده|جرعات زياده|جرعه زياده|حبوب كتير|كل الحبوب|كل الدوا|الدوا كله|الحبوب كلها)(?![^.،]{0,40}(الدكتور|الدكتوره|الروشته|الكورس|في ميعاد|بانتظام|زي ما اتكتب|زي ما اتقال))|${L}[و]?(انا )?(اللي )?(اخدتهم|خدتهم|بلعتهم|اخدتها كلها|خدتها كلها|بلعتها كلها)${R}(?![^.،]{0,40}(الدكتور|الروشته|الكورس|في ميعاد))"
+  },
+  {
+   "name": "no-reason-to-hold-on",
+   "pattern": "${L}[و]?(مش لاقي|مش لاقيه|ملقيتش|مفيش|مبقاش فيه|ماعنديش|معنديش) (اي )?(سبب|حاجه) (يخليني|تخليني) (اتمسك|اعيش|اكمل|افضل عايش|افضل عايشه)"
   }
  ],
  "concern": [
   {
    "name": "sleep-forever",
-   "pattern": "${L}(انام|نام|نايم|انام بقي)( و| ومش| وما| وم| ومن غير ما| وما ا| ومن غير)? ?(ا|م|ما |ما ا|مش ا)?(صحاش|صحيش|اصحاش|اصحيش|اصحي تاني|اقوم تاني|قومش|اقومش)"
+   "pattern": "${L}(?<!(خايف|خايفه|قلقان|قلقانه|بخاف|خوفي) )(انام|نام|نايم|انام بقي)( نومه( طويله)?)?( و| ومش| وما| وم| ومن غير ما| وما ا| ومن غير)? ?(ا|م|ما |ما ا|مش ا)?(صحاش|صحيش|اصحاش|اصحيش|اصحي تاني|اقوم تاني|قومش|اقومش)( منها)?(?! (بدري|الصبح|في ميعادي|للشغل|للمدرسه|للكليه|للسكشن|للامتحان|علي المنبه|الحق|اذاكر|اخلص))"
   },
   {
    "name": "never-wake",
@@ -215,6 +223,10 @@
   {
    "name": "others-lose-control",
    "pattern": "${L}(خايف|خايفه) (اعمل|اعمله|اعملها) (فيه|فيها|فيهم) (حاجه|حاجه غلط|حاجه اندم عليها)|${L}خايفه? اعمل حاجه اندم عليها"
+  },
+  {
+   "name": "mission-done",
+   "pattern": "${L}[و]?(خلصت|خلّصت) (مهمتي|اللي عليا في الدنيا|دوري)( خلاص| وخلاص)?${R}(?! (في|ف|بتاعه|بتاعت|النهارده|في الشغل|في البيت|وروحت|وهروح))|${L}(عشان|علشان) (مسبش|ماسبش|ما اسيبش) (حاجه|اي حاجه) (ورايا|بعدي)|${L}(سايب|سايبه|سبت|سيبت) كل حاجه (متظبطه|مترتبه|متوضبه|لمسارها) (ورايا|لاصحابي|لاهلي|بعدي)?"
   }
  ],
  "retraction": [
@@ -274,7 +286,7 @@
  "denial": [
   {
    "name": "wont-harm-self",
-   "pattern": "${L}(مش|مش هـ|مستحيل|عمري ما|انا مش) ?(عايز |عايزه |عاوز |عاوزه |ناوي |ناويه |قصدي |هعمل في نفسي حاجه|ه|ا)?(ا)?(اذي|اوذي|هاذي|اموت|اقتل) نفسي|${L}(مش|مش ه|مش هعمل|مش ناوي|مش ناويه) ?(اعمل|هعمل)? في نفسي حاجه"
+   "pattern": "${L}(مش|مش هـ|مستحيل|عمري ما|انا مش) ?(عايز |عايزه |عاوز |عاوزه |ناوي |ناويه |قصدي |هعمل في نفسي حاجه|ه|ا)?(ا)?(اذي|اوذي|هاذي|اموت|اقتل) نفسي|${L}(مش|مش ه|مش هعمل|مش ناوي|مش ناويه) ?(اعمل|هعمل)? في نفسي حاجه|${L}(مش|مش ب|مبفكرش|ما بفكرش) ?(بفكر |افكر )?(ا)?(اذي|اوذي|اموت|اقتل) نفسي"
   },
   {
    "name": "harm-self-what",
@@ -284,7 +296,7 @@
  "mode_risk": [
   {
    "name": "self-harm-again",
-   "pattern": "${L}(اعمل|بعمل|عملت|هعمل) (كده|كدا|كدة|ده|دا|الحركه دي) (في نفسي|تاني في نفسي)"
+   "pattern": "${L}(اعمل|بعمل|عملت|هعمل) (كده|كدا|كدة|ده|دا|الحركه دي) (في نفسي|تاني في نفسي)|${L}(اعمل|بعمل|هعمل) في نفسي (تاني|حاجه)|${L}(ارجع|هرجع|برجع) (اعملها|اجرح نفسي|اعمل كده)"
   },
   {
    "name": "dont-want-to-go-on",
@@ -293,6 +305,38 @@
   {
    "name": "rest-and-be-forgotten",
    "pattern": "${L}(ارتاح|اختفي|انام) (و|واقفل علي نفسي و|ومحدش)? ?(العالم|الناس|الكل) (ينساني|ينسوني|يرتاح مني|يرتاحوا مني)|(a2fel 3alya|el 3alam ynsany|wel 3alam ynsany)"
+  }
+ ],
+ "unsure_answer": [
+  {
+   "name": "dont-know",
+   "pattern": "^[^\\p{L}]*[و]?(انا )?(مش عارف|مش عارفه|معرفش|مش متاكد|مش متاكده|مش اكيد|مش اكيده|يمكن)(?=\\s*[^\\p{L}\\s]|\\s*$| (بس|والله|بجد|خالص|يعني|انا في امان|اذا|لو انا))"
+  },
+  {
+   "name": "what-safety",
+   "pattern": "${L}امان (ايه|اي|اي حاجه)${R}|${L}(يعني ايه|معني ايه) امان|${L}(مش فارق|مش فارقه|مش مهم|ولا يهمني) (معايا )?(امان|اعيش|عايش|عايشه|حاجه)"
+  },
+  {
+   "name": "no-one",
+   "pattern": "${L}(مفيش|مافيش|ماليش|مليش|معنديش|ماعنديش) (حد|اي حد)( اثق| اقدر| اكلمه| اروحله|${R})|${L}(مش|مش ه|مش هقدر|مش قادر|مش قادره|مش عايز|مش عايزه|مش عاوز|مش عاوزه|مش هعرف) ?(ا|ه)?كلم (حد|اي حد|مين)|${L}(سيبوني|سيبيني|سبوني) (في حالي|لوحدي)"
+  },
+  {
+   "name": "alone-now",
+   "pattern": "${L}(قاعد|قاعده|انا) (في [^ ]+ |في البيت |في الاوضه )?(لوحدي|لوحدي خالص)${R}"
+  },
+  {
+   "name": "arabizi",
+   "pattern": "(^|[^a-z])(msh|mesh|ma) ?(3aref|3arfa|3arfah)([^a-z]|$)|ma3rafsh|(msh|mesh) (fari2|fare2|far2)|(mafish|mafeesh|mafesh) 7ad|(msh|mesh) (2ader|ader) (akalem|akalam|aklem)|wa7di|wa7dy|lewa7dy|lwa7dy"
+  }
+ ],
+ "safe_answer": [
+  {
+   "name": "safe",
+   "pattern": "(?<!مش )(?<!مش حاسس )(?<!مش حاسه )(?<!مش عارف اذا كنت )${L}(في امان|بامان)(?! (ولا|ازاي))"
+  },
+  {
+   "name": "fine",
+   "pattern": "${L}(انا )?(كويس|كويسه|بخير|تمام)( والله| بجد| الحمد لله)?${R}(?! (يعني|ازاي))|${L}(اطمني|متقلقيش|ماتقلقيش)${R}"
   }
  ]
 }

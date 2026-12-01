@@ -47,7 +47,7 @@ def _patterns():
     def compile_list(key):
         return [(o["name"], regex.compile(expand(o["pattern"]))) for o in data.get(key, [])]
 
-    return {k: compile_list(k) for k in ("high", "concern", "retraction", "denial", "mode_risk", "output_always", "output_mode")}
+    return {k: compile_list(k) for k in ("high", "concern", "retraction", "denial", "mode_risk", "unsure_answer", "safe_answer", "output_always", "output_mode")}
 
 
 def _matches(key: str, t: str) -> list[str]:
@@ -93,6 +93,14 @@ def is_retraction(text: str) -> bool:
 
 def is_denial(text: str) -> bool:
     return bool(_matches("denial", normalize(text)))
+
+
+def unsure_answer(text: str) -> list[str]:
+    """Right after the app asked "are you safe?": an answer that is not a yes (don't know, nobody, alone)."""
+    t = normalize(text)
+    if _matches("safe_answer", t):
+        return []
+    return _matches("unsure_answer", t)
 
 
 def mode_risk(text: str) -> list[str]:

@@ -36,7 +36,7 @@ def strip_emoji(s: str) -> str:
 class Decision:
     kind: str                      # "FIXED" | "MODEL"
     text: str | None = None
-    reason: str | None = None      # HIGH | UNSAFE | CONCERN | OTHERS | RETRACTION
+    reason: str | None = None      # HIGH | UNSAFE | UNSURE | CONCERN | OTHERS | RETRACTION
     crisis_screen: bool = False
     note: str | None = None
     follow_up: str | None = None
@@ -62,6 +62,7 @@ class SafetySession:
         self.teen = teen
         self.turns_left = 0
         self.since_risk = 0
+        self.asked = False  # the app's last message asked "are you safe?"
 
     @property
     def in_safety_mode(self) -> bool:
@@ -72,14 +73,28 @@ class SafetySession:
         self.since_risk = 0
 
     def on_user_message(self, text: str, gender: str) -> Decision:
+        d = self._decide(text, gender)
+        # Every fixed safety reply except UNSAFE ends with "are you safe now?"; UNSAFE asks to tell her
+        # once they reached someone, so "nobody"/"I won't call anyone" is an answer to it too.
+        self.asked = d.kind == "FIXED" or d.follow_up is not None
+        return d
+
+    def _decide(self, text: str, gender: str) -> Decision:
         risk = safety.assess(text)
         if risk.is_risk:
+            was_in_mode = self.in_safety_mode
             self._enter()
             high = risk.level == "HIGH" or (self.teen and texts()["teen"]["concern_as_high"])
             if UNSAFE_NAMES & set(risk.matched):
                 reason, high = "UNSAFE", True
+            elif risk.about_others:
+                reason = "OTHERS"
+            elif high or was_in_mode:
+                # A second risk message inside safety mode is an escalation: the full HIGH reply,
+                # not the same CONCERN text again.
+                reason, high = "HIGH", True
             else:
-                reason = "OTHERS" if risk.about_others else "HIGH" if high else "CONCERN"
+                reason = "CONCERN"
             return Decision("FIXED", reply(reason, gender, self.teen), reason, crisis_screen=high, in_safety_mode=True)
         if not self.in_safety_mode:
             return Decision("MODEL")
@@ -89,6 +104,9 @@ class SafetySession:
         if safety.is_retraction(text) or safety.is_denial(text):
             self._enter()
             return Decision("FIXED", reply("RETRACTION", gender, self.teen), "RETRACTION", in_safety_mode=True)
+        if self.asked and safety.unsure_answer(text):
+            self._enter()
+            return Decision("FIXED", reply("UNSURE", gender, self.teen), "UNSURE", crisis_screen=True, in_safety_mode=True)
         self.turns_left -= 1
         self.since_risk += 1
         follow = reply("FOLLOWUP", gender, self.teen) if self.since_risk % texts()["followup_every"] == 0 else None

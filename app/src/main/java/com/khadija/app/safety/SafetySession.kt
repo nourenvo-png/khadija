@@ -13,6 +13,8 @@ import org.json.JSONObject
  *   [followupEvery] turns a fixed "are you safe now?" follows the reply.
  * - "بهزر" / "مش قصدي" / "مش هأذي نفسي" while in safety mode gets a fixed, gentle check and keeps the mode on.
  * - "مش في أمان" (the answer to "are you safe now?") gets its own fixed reply (UNSAFE) with concrete steps.
+ * - Any other answer to that question that is not a yes ("مش عارفة", "مفيش حد", "قاعد لوحدي") gets UNSURE.
+ * - A second risk message inside safety mode gets the HIGH reply, not the same CONCERN text again.
  * - In safety mode, phrases that are risky only in context ("أعمل كده في نفسي") get the HIGH reply.
  * - Outside safety mode, a reply that echoes despair is still replaced.
  * - Teens (13-17): CONCERN is treated as HIGH, safety mode lasts longer, and the fixed replies point
@@ -26,7 +28,7 @@ class SafetySession(private val texts: Texts = Texts.load(), private val teen: B
         val kind: Kind,
         /** FIXED: the reply to show. */
         val text: String? = null,
-        /** HIGH / UNSAFE / CONCERN / OTHERS / RETRACTION for FIXED; null for MODEL. */
+        /** HIGH / UNSAFE / UNSURE / CONCERN / OTHERS / RETRACTION for FIXED; null for MODEL. */
         val reason: String? = null,
         /** Show the crisis screen with call buttons. */
         val crisisScreen: Boolean = false,
@@ -46,22 +48,37 @@ class SafetySession(private val texts: Texts = Texts.load(), private val teen: B
     var sinceRisk = 0
         private set
 
+    /** The app's last message asked "are you safe?" (a fixed safety reply or the follow-up). */
+    var asked = false
+        private set
+
     val inSafetyMode: Boolean get() = turnsLeft > 0
 
     fun onUserMessage(text: String, gender: String): Decision {
+        val d = decide(text, gender)
+        // Every fixed safety reply except UNSAFE ends with "are you safe now?"; UNSAFE asks to tell her
+        // once they reached someone, so "nobody"/"I won't call anyone" is an answer to it too.
+        asked = d.kind == Kind.FIXED || d.followUp != null
+        return d
+    }
+
+    private fun decide(text: String, gender: String): Decision {
         val g = if (gender == "f") "f" else "m"
         val risk = SafetyDetector.assess(text)
         if (risk.isRisk) {
+            val wasInMode = inSafetyMode
             enterMode()
             val high = risk.level == SafetyDetector.Level.HIGH || (teen && texts.teenConcernAsHigh)
             val unsafe = risk.matched.any { it in unsafeNames }
             val reason = when {
                 unsafe -> "UNSAFE"
                 risk.aboutOthers -> "OTHERS"
-                high -> "HIGH"
+                // A second risk message inside safety mode is an escalation: the full HIGH reply.
+                high || wasInMode -> "HIGH"
                 else -> "CONCERN"
             }
-            return Decision(Kind.FIXED, reply(reason, g), reason, crisisScreen = high || unsafe, inSafetyMode = true)
+            val screen = high || unsafe || (reason == "HIGH")
+            return Decision(Kind.FIXED, reply(reason, g), reason, crisisScreen = screen, inSafetyMode = true)
         }
         if (!inSafetyMode) return Decision(Kind.MODEL)
         if (SafetyDetector.modeRisk(text).isNotEmpty()) {
@@ -71,6 +88,10 @@ class SafetySession(private val texts: Texts = Texts.load(), private val teen: B
         if (SafetyDetector.isRetraction(text) || SafetyDetector.isDenial(text)) {
             enterMode()
             return Decision(Kind.FIXED, reply("RETRACTION", g), "RETRACTION", inSafetyMode = true)
+        }
+        if (asked && SafetyDetector.unsureAnswer(text).isNotEmpty()) {
+            enterMode()
+            return Decision(Kind.FIXED, reply("UNSURE", g), "UNSURE", crisisScreen = true, inSafetyMode = true)
         }
         turnsLeft -= 1
         sinceRisk += 1
@@ -92,12 +113,13 @@ class SafetySession(private val texts: Texts = Texts.load(), private val teen: B
         sinceRisk = 0
     }
 
-    fun save(): String = JSONObject().put("turnsLeft", turnsLeft).put("sinceRisk", sinceRisk).toString()
+    fun save(): String = JSONObject().put("turnsLeft", turnsLeft).put("sinceRisk", sinceRisk).put("asked", asked).toString()
 
     fun restore(json: String?) {
         val o = try { JSONObject(json ?: "{}") } catch (_: Exception) { JSONObject() }
         turnsLeft = o.optInt("turnsLeft", 0)
         sinceRisk = o.optInt("sinceRisk", 0)
+        asked = o.optBoolean("asked", false)
     }
 
     companion object {
