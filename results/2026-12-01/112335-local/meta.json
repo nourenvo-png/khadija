@@ -31,5 +31,6 @@
   "TimeoutError",
   "TimeoutError"
  ],
- "shards": 6
+ "shards": 6,
+ "simulator_turns": 133
 }
