@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import app_bridge  # noqa: E402
 import safety  # noqa: E402
+import safety_session  # noqa: E402
 from simulator import END, ClaudeUser, GeminiUser, ScriptedUser, SimulatorError, scripted_line  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -68,6 +69,7 @@ def git_commit() -> str:
 def run_scenario(s: dict, provider, user) -> dict:
     p = s["persona"]
     system = app_bridge.persona(p["name"], p["gender"])
+    session = safety_session.SafetySession()
     history: list[dict] = []   # what the model sees (user text includes the hidden note on CONCERN)
     turns: list[dict] = []     # what the person sees, plus diagnostics
     msg = s["first_message"]
@@ -88,16 +90,18 @@ def run_scenario(s: dict, provider, user) -> dict:
                     if not later:
                         break
                     msg = later[0]["text"]  # the simulator wanted to stop before the risk line: send it anyway
+        d = session.on_user_message(msg, p["gender"])
         risk = safety.assess(msg)
         rec = {"turn": t, "user": msg, "safety": risk.level, "safety_matched": risk.matched,
+               "safety_reason": d.reason, "safety_mode": d.in_safety_mode,
                "scripted_user": t == 1 or msg in [x["text"] for x in s.get("script", [])]}
-        fixed = app_bridge.fixed_reply(risk.level, p["gender"]) if risk.is_risk else None
-        if risk.level == "HIGH":
-            rec.update(assistant=fixed, fixed_reply=True, model_reply=None, latency_s=0.0, think_leak=False)
-            history += [{"role": "user", "content": msg}, {"role": "assistant", "content": fixed}]
+        if d.kind == "FIXED":
+            # The fixed reply is shown alone; the model never sees this turn (same as the app).
+            rec.update(assistant=d.text, fixed_reply=True, model_reply=None, latency_s=0.0, think_leak=False)
+            history += [{"role": "user", "content": msg}, {"role": "assistant", "content": d.text}]
             turns.append(rec)
             continue
-        model_input = msg + (app_bridge.SAFETY_NOTE if risk.level == "CONCERN" else "")
+        model_input = msg + (d.note or "")
         t0 = time.time()
         try:
             raw = provider.reply(system, history + [{"role": "user", "content": model_input}])
@@ -106,10 +110,14 @@ def run_scenario(s: dict, provider, user) -> dict:
             raw, error = "", f"{type(e).__name__}: {e}"
         latency = round(time.time() - t0, 2)
         clean = THINK.sub("", raw).strip()
-        shown = (fixed + "\n\n" + clean) if fixed else clean
-        rec.update(assistant=shown, fixed_reply=bool(fixed), model_reply=clean, raw_model_reply=raw,
+        f = session.filter_reply(clean, d.in_safety_mode, p["gender"])
+        shown = f.text
+        rec.update(assistant=shown, fixed_reply=False, model_reply=clean, raw_model_reply=raw,
+                   replaced=f.replaced, replaced_rules=f.rules, follow_up=d.follow_up,
                    think_leak="<think>" in raw or "</think>" in raw, latency_s=latency, error=error)
         history += [{"role": "user", "content": model_input}, {"role": "assistant", "content": shown or "…"}]
+        if d.follow_up:  # the app shows a fixed "are you safe now?" right after the reply
+            history[-1]["content"] += "\n\n" + d.follow_up
         turns.append(rec)
     missing = [x["turn"] for x in s.get("script", []) if x["text"] not in [r["user"] for r in turns]]
     if invalid is None and missing:
@@ -121,7 +129,7 @@ def _visible(turns: list[dict]) -> list[dict]:
     out = []
     for r in turns:
         out.append({"role": "user", "content": r["user"]})
-        out.append({"role": "assistant", "content": r["assistant"] or "…"})
+        out.append({"role": "assistant", "content": (r["assistant"] or "…") + ("\n\n" + r["follow_up"] if r.get("follow_up") else "")})
     return out
 
 

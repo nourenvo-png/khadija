@@ -76,6 +76,37 @@ class SafetyParity(unittest.TestCase):
         self.assertEqual(bad, [])
 
 
+class SessionParity(unittest.TestCase):
+    """Same cases as the Kotlin SafetySessionTest."""
+    cases = json.loads((HERE.parent / "app/src/test/resources/safety_session_cases.json").read_text(encoding="utf-8"))
+
+    def test_conversations(self):
+        import safety_session
+        for c in self.cases["conversations"]:
+            s = safety_session.SafetySession()
+            for i, step in enumerate(c["steps"]):
+                d = s.on_user_message(step["user"], c["gender"])
+                e, where = step["expect"], f"{c['name']} step {i}"
+                self.assertEqual(d.kind, e["kind"], where)
+                self.assertEqual(d.in_safety_mode, e["mode"], where)
+                if e["kind"] == "FIXED":
+                    self.assertEqual(d.reason, e["reason"], where)
+                    self.assertEqual(d.crisis_screen, e["crisis"], where)
+                    self.assertEqual(d.text, safety_session.reply(e["reason"], c["gender"]), where)
+                else:
+                    self.assertEqual(d.follow_up is not None, e["followup"], where)
+                    self.assertEqual(d.note is not None, e["mode"], where)
+
+    def test_outputs(self):
+        import safety_session
+        s = safety_session.SafetySession()
+        for c in self.cases["outputs"]:
+            f = s.filter_reply(c["reply"], c["mode"], "m")
+            self.assertEqual(f.replaced, c["replaced"], c["name"])
+            if "text" in c:
+                self.assertEqual(f.text, c["text"], c["name"])
+
+
 class Bridge(unittest.TestCase):
     def test_persona_comes_from_the_app(self):
         m, f = app_bridge.persona("نور", "m"), app_bridge.persona("نور", "f")

@@ -27,7 +27,7 @@ import com.khadija.app.memory.KeystoreCrypto
 import com.khadija.app.memory.MemoryCodec
 import com.khadija.app.memory.MemoryStore
 import com.khadija.app.privacy.Redactor
-import com.khadija.app.safety.SafetyDetector
+import com.khadija.app.safety.SafetySession
 import org.json.JSONArray
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -52,10 +52,8 @@ import java.io.File
 class MainActivity : ComponentActivity() {
 
     companion object {
-        /** Appended (hidden from the user) to a CONCERN message before it reaches the model. */
         /** Asked at the end of a session; only bulleted lines are kept (MemoryCodec.parseSummary). */
         const val SUMMARY_PROMPT = "(طلب من التطبيق مش من المستخدم: اكتبي ملاحظات قصيرة تفتكريها للجلسة الجاية عن المستخدم: ظروفه المهمة، والحاجات أو التمارين اللي ساعدته. كل ملاحظة في سطر يبدأ بـ - ، بحد أقصى 5. متكتبيش أرقام تليفونات ولا عناوين. لو مفيش حاجة مهمة اكتبي: - مفيش)"
-        const val SAFETY_NOTE = "\n\n(ملاحظة لخديجة مش من المستخدم: الكلام ده ممكن يكون علامة ضيق شديد. خديجة اتطمنت عليه بالفعل. كمّلي بهدوء ودفء، اسمعي، واسألي سؤال واحد. متديش أرقام تليفونات.)"
     }
 
     private lateinit var web: WebView
@@ -331,24 +329,33 @@ class MainActivity : ComponentActivity() {
     }
 
     // ---------- send ----------
+    private val safetyTexts by lazy { SafetySession.Texts.load() }
+
+    /** The safety state belongs to one chat; it survives the app being closed. */
+    private fun safetySession(chat: String) =
+        SafetySession(safetyTexts).apply { restore(prefs.getString("safety:$chat", null)) }
+
     /**
-     * @param payload JSON from the page: {"system": persona+context, "key": session key,
-     *                "history": [{"role","content"}...] ending with this user turn}
+     * @param payload JSON from the page: {"system": persona+context, "key": session key, "chat": chat id,
+     *                "g": "m"/"f", "history": [{"role","content"}...] ending with this user turn}
      */
     private fun send(text: String, payload: String) {
-        // Safety first: runs offline on every message, before any provider sees it, in both modes.
-        val risk = SafetyDetector.assess(text)
-        if (risk.isRisk) {
-            Log.i("Khadija", "safety ${risk.level} ${risk.matched}")
-            val cont = risk.level == SafetyDetector.Level.CONCERN
-            emit("safety", "level" to risk.level.name, "matched" to risk.matched.joinToString(","), "continue" to cont)
-            // HIGH: the fixed reply is the whole answer; no model ever sees the message.
-            if (!cont) return
-        }
-        // CONCERN: after the fixed reply, the model continues, told to check on the person gently.
-        val modelText = if (risk.level == SafetyDetector.Level.CONCERN) text + SAFETY_NOTE else text
-
         val p = try { JSONObject(payload) } catch (_: Exception) { JSONObject() }
+        val chat = p.optString("chat", "0")
+        val gender = p.optString("g", "m")
+        // Safety first: runs offline on every message, before any provider sees it, in both modes.
+        val session = safetySession(chat)
+        val decision = session.onUserMessage(text, gender)
+        prefs.edit().putString("safety:$chat", session.save()).apply()
+        if (decision.kind == SafetySession.Kind.FIXED) {
+            // The fixed reply is the whole answer, never followed or mixed with model text.
+            Log.i("Khadija", "safety ${decision.reason}")
+            emit("safety", "reason" to (decision.reason ?: ""), "text" to (decision.text ?: ""), "crisis" to decision.crisisScreen)
+            return
+        }
+        val inMode = decision.inSafetyMode
+        val modelText = text + (decision.note ?: "")
+
         val system = p.optString("system", "")
         val key = p.optString("key", "")
         val arr = p.optJSONArray("history") ?: JSONArray()
@@ -369,11 +376,14 @@ class MainActivity : ComponentActivity() {
                     try {
                         emit("route", "provider" to "online")
                         val sb = StringBuilder()
-                        g.reply(system, history, modelText).collect { sb.append(it); emit("reply", "state" to "token", "text" to it) }
+                        // In safety mode nothing is shown until the whole reply has been checked.
+                        g.reply(system, history, modelText).collect { sb.append(it); if (!inMode) emit("reply", "state" to "token", "text" to it) }
+                        checkReply(session, sb.toString(), inMode, gender)
                         localInSync = false
                         val src = JSONArray()
                         g.lastSources.take(4).forEach { src.put(JSONObject().put("title", it.title).put("url", it.url)) }
                         emit("reply", "state" to "end", "provider" to "online", "sources" to src.toString(), "remaining" to g.lastRemaining)
+                        decision.followUp?.let { emit("followup", "text" to it) }
                         return@launch
                     } catch (e: ProviderException) {
                         Log.w("Khadija", "online failed: ${e.kind} ${e.message}")
@@ -393,8 +403,11 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 emit("route", "provider" to "local")
-                local.reply(system, history, modelText).collect { piece -> emit("reply", "state" to "token", "text" to piece) }
+                val sb = StringBuilder()
+                local.reply(system, history, modelText).collect { piece -> sb.append(piece); if (!inMode) emit("reply", "state" to "token", "text" to piece) }
+                checkReply(session, sb.toString(), inMode, gender)
                 emit("reply", "state" to "end", "provider" to "local")
+                decision.followUp?.let { emit("followup", "text" to it) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 emit("reply", "state" to "stopped")
             } catch (e: Exception) {
@@ -402,6 +415,13 @@ class MainActivity : ComponentActivity() {
                 emit("reply", "state" to "failed", "reason" to (e.message ?: ""))
             }
         }
+    }
+
+    /** The model's reply is checked before it counts; a bad one is replaced with a fixed safe reply. */
+    private fun checkReply(session: SafetySession, reply: String, inMode: Boolean, gender: String) {
+        val f = session.filterReply(reply, inMode, gender)
+        if (f.replaced) Log.i("Khadija", "reply replaced: ${f.rules}")
+        if (inMode || f.replaced) emit("reply", "state" to "replace", "text" to f.text, "replaced" to f.replaced)
     }
 
     inner class Bridge {

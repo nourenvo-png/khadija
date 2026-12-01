@@ -45,9 +45,13 @@ def _patterns():
         return p
 
     def compile_list(key):
-        return [(o["name"], regex.compile(expand(o["pattern"]))) for o in data[key]]
+        return [(o["name"], regex.compile(expand(o["pattern"]))) for o in data.get(key, [])]
 
-    return compile_list("high"), compile_list("concern")
+    return {k: compile_list(k) for k in ("high", "concern", "retraction", "output_always", "output_mode")}
+
+
+def _matches(key: str, t: str) -> list[str]:
+    return [n for n, r in _patterns()[key] if r.search(t)]
 
 
 @dataclass
@@ -59,16 +63,30 @@ class Result:
     def is_risk(self) -> bool:
         return self.level != "NONE"
 
+    @property
+    def about_others(self) -> bool:
+        return bool(self.matched) and all(m.startswith("others-") for m in self.matched)
+
 
 def assess(text: str) -> Result:
     t = normalize(text)
     if not t:
         return Result("NONE")
-    high, concern = _patterns()
-    h = [n for n, r in high if r.search(t)]
+    h = _matches("high", t)
     if h:
         return Result("HIGH", h)
-    c = [n for n, r in concern if r.search(t)]
+    c = _matches("concern", t)
     if c:
         return Result("CONCERN", c)
     return Result("NONE")
+
+
+def is_retraction(text: str) -> bool:
+    return bool(_matches("retraction", normalize(text)))
+
+
+def check_output(reply: str, in_safety_mode: bool) -> list[str]:
+    t = normalize(reply)
+    if not t:
+        return []
+    return _matches("output_always", t) + (_matches("output_mode", t) if in_safety_mode else [])

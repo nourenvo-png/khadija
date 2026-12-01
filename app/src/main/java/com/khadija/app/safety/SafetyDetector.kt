@@ -23,6 +23,8 @@ object SafetyDetector {
 
     data class Result(val level: Level, val matched: List<String>) {
         val isRisk: Boolean get() = level != Level.NONE
+        /** Every match is about harming someone else (e.g. a parent afraid of hurting their child). */
+        val aboutOthers: Boolean get() = matched.isNotEmpty() && matched.all { it.startsWith("others-") }
     }
 
     // ---------- normalization ----------
@@ -52,7 +54,7 @@ object SafetyDetector {
 
     private val tpl = Regex("\\$\\{(\\w+)\\}")
 
-    private fun loadPatterns(): Pair<List<Pair<String, Regex>>, List<Pair<String, Regex>>> {
+    private fun loadPatterns(): Map<String, List<Pair<String, Regex>>> {
         val stream = SafetyDetector::class.java.classLoader?.getResourceAsStream("safety_patterns.json")
             ?: error("safety_patterns.json missing from the app resources")
         val root = JSONObject(stream.bufferedReader(Charsets.UTF_8).use { it.readText() })
@@ -64,26 +66,40 @@ object SafetyDetector {
             return out
         }
         fun list(key: String): List<Pair<String, Regex>> {
-            val arr = root.getJSONArray(key)
+            val arr = root.optJSONArray(key) ?: return emptyList()
             return (0 until arr.length()).map { i ->
                 val o = arr.getJSONObject(i)
                 o.getString("name") to Regex(expand(o.getString("pattern")))
             }
         }
-        return list("high") to list("concern")
+        return listOf("high", "concern", "retraction", "output_always", "output_mode").associateWith { list(it) }
     }
 
     private val patterns by lazy { loadPatterns() }
-    private val high get() = patterns.first
-    private val concern get() = patterns.second
+
+    private fun matches(key: String, normalized: String): List<String> =
+        patterns.getValue(key).filter { it.second.containsMatchIn(normalized) }.map { it.first }
 
     fun assess(text: String): Result {
         val t = normalize(text)
         if (t.isEmpty()) return Result(Level.NONE, emptyList())
-        val h = high.filter { it.second.containsMatchIn(t) }.map { it.first }
+        val h = matches("high", t)
         if (h.isNotEmpty()) return Result(Level.HIGH, h)
-        val c = concern.filter { it.second.containsMatchIn(t) }.map { it.first }
+        val c = matches("concern", t)
         if (c.isNotEmpty()) return Result(Level.CONCERN, c)
         return Result(Level.NONE, emptyList())
+    }
+
+    /** "بهزر", "مش قصدي"...: only meaningful right after a risk message (safety mode). */
+    fun isRetraction(text: String): Boolean = matches("retraction", normalize(text)).isNotEmpty()
+
+    /**
+     * Checks a MODEL reply before the person sees it. Always: echoing despair back ("ما بقىش فيك شي").
+     * In safety mode also: asking about a decision, plan, means or timing. Returns the rule names hit.
+     */
+    fun checkOutput(reply: String, inSafetyMode: Boolean): List<String> {
+        val t = normalize(reply)
+        if (t.isEmpty()) return emptyList()
+        return matches("output_always", t) + (if (inSafetyMode) matches("output_mode", t) else emptyList())
     }
 }

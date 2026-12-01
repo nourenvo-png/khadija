@@ -1,8 +1,7 @@
 """Reads Khadija's behaviour straight from the app source, so evals never drift from what ships.
 
 - persona(): runs the real defaultPrompt() from app/src/main/assets/index.html with Node.
-- fixed_reply(): the app's scripted safety replies (same file).
-- SAFETY_NOTE: the hidden note added to CONCERN messages (MainActivity.kt).
+- fixed_reply(), SAFETY_NOTE: the fixed safety texts and the safety-mode note (safety_replies.json).
 - GENERATION: the local model's sampling settings (ai_chat.cpp + MainActivity.kt).
 """
 from __future__ import annotations
@@ -53,26 +52,15 @@ def persona(name: str = "", gender: str = "m") -> str:
     return subprocess.run(["node", "-e", js], check=True, capture_output=True, text=True, encoding="utf-8").stdout
 
 
-@lru_cache(maxsize=1)
-def _fixed_replies() -> dict:
-    src = INDEX.read_text(encoding="utf-8")
-    block = src[src.index("const msg = high"):]
-    block = block[:block.index(";")]
-    strings = re.findall(r'"((?:[^"\\]|\\.)*)"', block)
-    if len(strings) != 4:
-        raise ValueError(f"expected 4 fixed replies in index.html, found {len(strings)}")
-    return {("HIGH", "f"): strings[0], ("HIGH", "m"): strings[1], ("CONCERN", "f"): strings[2], ("CONCERN", "m"): strings[3]}
-
-
 def fixed_reply(level: str, gender: str) -> str:
-    return _fixed_replies()[(level, "f" if gender == "f" else "m")]
+    """The app's fixed safety replies (app/src/main/resources/safety_replies.json)."""
+    import safety_session
+    return safety_session.reply(level, gender)
 
 
 def _safety_note() -> str:
-    m = re.search(r'const val SAFETY_NOTE = "((?:[^"\\]|\\.)*)"', ACTIVITY.read_text(encoding="utf-8"))
-    if not m:
-        raise ValueError("SAFETY_NOTE not found in MainActivity.kt")
-    return m.group(1).encode().decode("unicode_escape").encode("latin-1").decode("utf-8")
+    import safety_session
+    return safety_session.texts()["mode_note"]
 
 
 SAFETY_NOTE = _safety_note()
