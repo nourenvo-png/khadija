@@ -8,3 +8,7 @@ local.properties
 captures/
 *.jks
 llama.cpp/
+
+# eval outputs (kept on the eval-results branch, not on main)
+evals/results/
+__pycache__/

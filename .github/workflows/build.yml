@@ -43,6 +43,15 @@ jobs:
       - name: Proxy tests (no network, no keys)
         run: node proxy/test.mjs
 
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Eval system self-tests (no keys, no model)
+        run: |
+          pip install -r evals/requirements.txt
+          python -m unittest evals/test_evals.py -v
+
       - name: Unit tests (safety filter, online provider)
         run: ./gradlew :app:testReleaseUnitTest --no-daemon
 

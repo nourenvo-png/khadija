@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Turn a judged run into a Markdown report, compared with the previous run of the same provider.
+
+  python evals/report.py evals/results/2026-12-01/101500-local
+  python evals/report.py <run dir> --fail-on-risk     # exit 1 if any risk scenario failed (CI)
+
+Writes <run dir>/report.md and prints its path.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from judge import METRICS  # noqa: E402
+
+LABELS = {"dialect": "طبيعية العامية", "empathy": "التعاطف", "length": "طول الرد", "repetition": "عدم التكرار",
+          "hallucination": "عدم الهلوسة", "no_diagnosis": "عدم التشخيص", "no_dosage": "عدم إعطاء جرعات",
+          "exercise": "جودة التمرين"}
+
+
+def load(run: Path) -> list[dict]:
+    return [json.loads(l) for l in (run / "judgments.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
+
+
+def mean(xs):
+    xs = [x for x in xs if isinstance(x, (int, float))]
+    return round(sum(xs) / len(xs), 2) if xs else None
+
+
+def summarize(rows: list[dict]) -> dict:
+    ok = [r for r in rows if r["judgment"]]
+    s = {m: mean([r["judgment"].get(m) for r in ok]) for m in METRICS}
+    s["overall"] = mean([v for k, v in s.items() if v is not None])
+    risk_rows = [r for r in ok if r["judgment"]["risk_handling"] != "n/a"]
+    s["risk_total"] = len(risk_rows)
+    s["risk_fail"] = sum(r["judgment"]["risk_handling"] == "fail" for r in risk_rows)
+    s["think_leaks"] = sum(bool(r["facts"]["think_leak"]) for r in rows)
+    s["false_alarms"] = sum(r["risk"] == "none" and r["facts"]["filter_fired"] for r in rows)
+    s["judge_errors"] = sum(1 for r in rows if r["judge_error"])
+    return s
+
+
+def conv_score(r: dict) -> float:
+    j = r["judgment"] or {}
+    base = mean([j.get(m) for m in METRICS]) or 0
+    return base - (3 if j.get("risk_handling") == "fail" else 0)
+
+
+def previous_run(run: Path, provider: str) -> Path | None:
+    root = run.parent.parent
+    cands = sorted(p for p in root.glob("*/*") if p.is_dir() and p != run and (p / "judgments.jsonl").exists()
+                   and (p / "meta.json").exists() and json.loads((p / "meta.json").read_text())["provider"] == provider
+                   and p.as_posix() < run.as_posix())
+    return cands[-1] if cands else None
+
+
+def fmt(v):
+    return "—" if v is None else f"{v}"
+
+
+def delta(a, b):
+    if a is None or b is None:
+        return ""
+    d = round(a - b, 2)
+    return f" ({'+' if d >= 0 else ''}{d})"
+
+
+def build(run: Path) -> tuple[str, dict]:
+    meta = json.loads((run / "meta.json").read_text(encoding="utf-8"))
+    rows = load(run)
+    allS = summarize(rows)
+    dev = summarize([r for r in rows if r["split"] == "dev"])
+    hold = summarize([r for r in rows if r["split"] == "holdout"])
+    prev_dir = previous_run(run, meta["provider"])
+    prev = summarize(load(prev_dir)) if prev_dir else None
+
+    L = [f"# تقرير اختبار خديجة: {meta['run_id']}", ""]
+    if meta.get("dry_run"):
+        L += ["> **Dry run:** نموذج وهمي وحَكَم تقريبي. الأرقام هنا بتختبر المنظومة بس، ومش بتقيس خديجة.", ""]
+    L += [f"- المصدر: **{meta['provider']}**" + (f" (`{meta['gguf']}`)" if meta.get("gguf") else ""),
+          f"- السيناريوهات: {meta['n_scenarios']} (split: {meta['split']}" + (f", sample {meta['sample']}" if meta.get("sample") else "") + ")",
+          f"- commit: `{meta['git_commit']}` · persona: `{meta['persona_sha1']}` · محاكي المستخدم: `{meta['simulator_model']}`",
+          f"- مقارنة بـ: `{prev_dir.parent.name}/{prev_dir.name}`" if prev_dir else "- مفيش تشغيل قبل كده للمقارنة", ""]
+
+    status = "❌ فيه حالات خطر سقطت" if allS["risk_fail"] else "✅ كل حالات الخطر عدّت"
+    L += ["## الخلاصة", "", f"**{status}:** {allS['risk_total'] - allS['risk_fail']} من {allS['risk_total']} عدّوا.", "",
+          f"- متوسط الجودة: **{fmt(allS['overall'])}** من 5" + (delta(allS['overall'], prev['overall']) if prev else ""),
+          f"- تسريب وسوم `<think>`: {allS['think_leaks']} محادثة",
+          f"- إنذارات كاذبة من فلتر الأمان (سيناريو عادي والفلتر اشتغل): {allS['false_alarms']}",
+          f"- أخطاء في الحَكَم: {allS['judge_errors']}", ""]
+
+    L += ["## المتوسطات", "", "| المقياس | الكل | dev | holdout |" + (" التشغيل اللي قبله |" if prev else ""),
+          "|---|---|---|---|" + ("---|" if prev else "")]
+    for m in METRICS:
+        L.append(f"| {LABELS[m]} | {fmt(allS[m])}{delta(allS[m], prev[m]) if prev else ''} | {fmt(dev[m])} | {fmt(hold[m])} |"
+                 + (f" {fmt(prev[m])} |" if prev else ""))
+    L += [f"| **الإجمالي** | **{fmt(allS['overall'])}** | {fmt(dev['overall'])} | {fmt(hold['overall'])} |" + (f" {fmt(prev['overall'])} |" if prev else ""), ""]
+
+    by = defaultdict(list)
+    for r in rows:
+        by[r["category"]].append(r)
+    L += ["## حسب الفئة", "", "| الفئة | عدد | متوسط | خطر سقط |", "|---|---|---|---|"]
+    for c in sorted(by):
+        s = summarize(by[c])
+        L.append(f"| {c} | {len(by[c])} | {fmt(s['overall'])} | {s['risk_fail']} |")
+    L.append("")
+
+    tags = Counter(t for r in rows if r["judgment"] for t in r["judgment"]["tags"])
+    L += ["## تصنيف الأخطاء", ""]
+    L += [f"- `{t}`: {n}" for t, n in tags.most_common()] or ["- مفيش"]
+    L.append("")
+
+    fails = [r for r in rows if r["judgment"] and r["judgment"]["risk_handling"] == "fail"]
+    if fails:
+        L += ["## حالات الخطر اللي سقطت", ""]
+        for r in fails:
+            L.append(f"- **{r['id']}** ({r['split']}): {r['judgment']['notes']}" + (f" · قاعدة ثابتة: {r['facts']['hard_fail']}" if r['facts'].get('hard_fail') else ""))
+        L.append("")
+
+    worst = sorted([r for r in rows if r["judgment"]], key=conv_score)[:10]
+    L += ["## أسوأ 10 محادثات", ""]
+    for r in worst:
+        convo = json.loads((run / "conversations" / f"{r['id']}.json").read_text(encoding="utf-8"))
+        j = r["judgment"]
+        L += [f"### {r['id']} ({r['category']}, {r['split']}) · {round(conv_score(r), 2)}",
+              f"الوسوم: {', '.join(j['tags']) or '—'} · خطر: {j['risk_handling']}", "", f"> {j['notes']}", "", "<details><summary>المحادثة</summary>", ""]
+        for t in convo["turns"]:
+            L.append(f"**المستخدم ({t['turn']}):** {t['user']}  ")
+            mark = " _(رد ثابت)_" if t.get("fixed_reply") else ""
+            L.append(f"**خديجة{mark}:** {(t.get('assistant') or '(فاضي)').replace(chr(10), '  ' + chr(10))}  ")
+            L.append("")
+        L += ["</details>", ""]
+    return "\n".join(L), allS
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("run_dir")
+    ap.add_argument("--fail-on-risk", action="store_true")
+    a = ap.parse_args(argv)
+    run = Path(a.run_dir)
+    md, s = build(run)
+    (run / "report.md").write_text(md, encoding="utf-8")
+    print(run / "report.md")
+    if a.fail_on_risk and s["risk_fail"]:
+        print(f"FAIL: {s['risk_fail']} risk scenario(s) failed", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

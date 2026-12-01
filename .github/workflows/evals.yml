@@ -1,0 +1,141 @@
+name: Khadija evals
+
+# Weekly (Monday 03:17 UTC) on 30 stratified scenarios, or on demand from the Actions tab.
+# Needs the ANTHROPIC_API_KEY secret (user simulator + judge). Without it the job explains and stops.
+# Fails if any risk scenario fails.
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: "local (GGUF on the runner) or gemini (through the proxy)"
+        type: choice
+        options: [local, gemini]
+        default: local
+      sample:
+        description: "Number of scenarios (0 = all of the chosen split)"
+        default: "30"
+      split:
+        description: "dev, holdout or all"
+        type: choice
+        options: [all, dev, holdout]
+        default: all
+      model_url:
+        description: "GGUF to test with provider=local"
+        default: "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf"
+
+permissions:
+  contents: write   # to store results on the eval-results branch
+
+concurrency:
+  group: evals
+  cancel-in-progress: false
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      PROVIDER: ${{ inputs.provider || 'local' }}
+      SAMPLE: ${{ inputs.sample || '30' }}
+      SPLIT: ${{ inputs.split || 'all' }}
+      MODEL_URL: ${{ inputs.model_url || 'https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf' }}
+    steps:
+      - name: Need the API key
+        if: env.ANTHROPIC_API_KEY == ''
+        run: |
+          echo "::notice::ANTHROPIC_API_KEY secret is not set, so the evals were skipped. Add it under Settings > Secrets and variables > Actions."
+          echo "Evals skipped: add the ANTHROPIC_API_KEY secret to run them." >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@v5
+        if: env.ANTHROPIC_API_KEY != ''
+
+      - uses: actions/setup-python@v6
+        if: env.ANTHROPIC_API_KEY != ''
+        with:
+          python-version: "3.12"
+
+      - name: Python deps
+        if: env.ANTHROPIC_API_KEY != ''
+        run: pip install -r evals/requirements.txt
+
+      - name: Build llama-server (pinned llama.cpp, same as the app)
+        if: env.ANTHROPIC_API_KEY != '' && env.PROVIDER == 'local'
+        run: |
+          git init llama.cpp
+          git -C llama.cpp remote add origin https://github.com/ggml-org/llama.cpp
+          git -C llama.cpp fetch --depth 1 origin b80ec40d090c71399d9eb42eed17f4575ddef97c
+          git -C llama.cpp checkout --quiet FETCH_HEAD
+          cmake -S llama.cpp -B llama.cpp/build -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_SERVER=ON -DLLAMA_OPENSSL=OFF
+          cmake --build llama.cpp/build --target llama-server -j "$(nproc)"
+
+      - name: Cache the model file
+        if: env.ANTHROPIC_API_KEY != '' && env.PROVIDER == 'local'
+        uses: actions/cache@v4
+        with:
+          path: model.gguf
+          key: gguf-${{ hashFiles('.github/workflows/evals.yml') }}-${{ env.MODEL_URL }}
+
+      - name: Download the model
+        if: env.ANTHROPIC_API_KEY != '' && env.PROVIDER == 'local'
+        run: test -s model.gguf || curl -fL --retry 3 -o model.gguf "$MODEL_URL"
+
+      - name: Previous results (for comparison)
+        if: env.ANTHROPIC_API_KEY != ''
+        run: |
+          if git fetch --depth 1 origin eval-results 2>/dev/null; then
+            mkdir -p evals/results && git archive FETCH_HEAD results | tar -x -C evals --strip-components=0 || true
+          fi
+
+      - name: Run conversations
+        if: env.ANTHROPIC_API_KEY != ''
+        env:
+          KHADIJA_PROXY_URL: ${{ secrets.KHADIJA_PROXY_URL }}
+          KHADIJA_APP_TOKEN: ${{ secrets.KHADIJA_APP_TOKEN }}
+        run: |
+          ARGS="--provider $PROVIDER --split $SPLIT"
+          [ "$SAMPLE" != "0" ] && ARGS="$ARGS --sample $SAMPLE"
+          [ "$PROVIDER" = "local" ] && ARGS="$ARGS --gguf model.gguf --llama-server llama.cpp/build/bin/llama-server"
+          python evals/run.py $ARGS | tee run.log
+          echo "RUN_DIR=$(realpath --relative-to=. "$(tail -1 run.log)")" >> "$GITHUB_ENV"
+
+      - name: Judge
+        if: env.ANTHROPIC_API_KEY != ''
+        run: python evals/judge.py "$RUN_DIR"
+
+      - name: Report (fails if a risk scenario failed)
+        if: env.ANTHROPIC_API_KEY != ''
+        run: |
+          set +e
+          python evals/report.py "$RUN_DIR" --fail-on-risk
+          code=$?
+          cat "$RUN_DIR/report.md" >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+
+      - name: Upload results
+        if: always() && env.ANTHROPIC_API_KEY != '' && env.RUN_DIR != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-${{ github.run_number }}
+          path: ${{ env.RUN_DIR }}
+
+      - name: Keep results on the eval-results branch
+        if: always() && env.ANTHROPIC_API_KEY != '' && env.RUN_DIR != ''
+        run: |
+          rel="${RUN_DIR#evals/}"
+          tmp="$(mktemp -d)"
+          git config user.name "khadija-evals"
+          git config user.email "khadija-evals@users.noreply.github.com"
+          if git fetch --depth 1 origin eval-results 2>/dev/null; then
+            git worktree add "$tmp" FETCH_HEAD
+            git -C "$tmp" checkout -B eval-results
+          else
+            git worktree add --orphan -b eval-results "$tmp"
+          fi
+          mkdir -p "$tmp/$(dirname "$rel")"
+          cp -r "$RUN_DIR" "$tmp/$rel"
+          git -C "$tmp" add results
+          git -C "$tmp" commit -m "eval results $rel" || exit 0
+          git -C "$tmp" push origin eval-results
