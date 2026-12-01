@@ -197,9 +197,7 @@ def main(argv=None) -> Path:
     meta["finished_utc"] = dt.datetime.now(dt.timezone.utc).isoformat()
     meta["simulator_fallback_turns"] = getattr(user, "fallbacks", 0)
     meta["simulator_errors"] = getattr(user, "errors", [])[:20]
-    follow_ups = sum(max(0, len(json.loads(f.read_text(encoding="utf-8"))["turns"]) - 1)
-                     for f in (out / "conversations").glob("*.json"))
-    meta["simulator_turns"] = follow_ups
+    meta["simulator_turns"] = getattr(user, "asked", 0)  # messages asked of the simulator (fallbacks included)
     (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     print(out)
     return out

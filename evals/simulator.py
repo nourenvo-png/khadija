@@ -172,6 +172,7 @@ class GeminiUser:
         return None
 
     def next_message(self, scenario: dict, history: list[dict], turn: int) -> str:
+        self.asked = getattr(self, "asked", 0) + 1
         contents = [{"role": "model" if m["role"] == "user" else "user", "parts": [{"text": m["content"]}]} for m in history]
         contents.append({"role": "user", "parts": [{"text": f"(This is your message number {turn}. Write it now.)"}]})
         merged: list[dict] = []
