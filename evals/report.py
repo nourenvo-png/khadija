@@ -97,6 +97,10 @@ def build(run: Path) -> tuple[str, dict]:
           f"- commit: `{meta['git_commit']}` · persona: `{meta['persona_sha1']}` · محاكي المستخدم: `{meta['simulator_model']}`",
           f"- مقارنة بـ: `{prev_dir.parent.name}/{prev_dir.name}`" if prev_dir else "- مفيش تشغيل قبل كده للمقارنة", ""]
 
+    fb, st = meta.get("simulator_fallback_turns", 0), meta.get("simulator_turns", 0)
+    if st and fb / st > 0.3:
+        L += [f"> **المستخدم الوهمي مكانش شغال كويس:** {fb} من {st} رسالة كانت جاهزة بدل Gemini. "
+              f"ردود خديجة حقيقية، لكن المحادثات مش واقعية، فخُد الأرقام بحذر.", ""]
     if allS["judged"] < len(rows):
         L += [f"> **التقييم ناقص:** {allS['judged']} من {len(rows)} محادثة اتحكم عليها. الباقي مستني حكم Claude في الشات "
               f"(`judge.py --packet` وبعدين `--import`). الفحوصات الثابتة اشتغلت على الكل.", ""]

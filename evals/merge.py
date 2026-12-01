@@ -33,6 +33,7 @@ def merge(out: Path, shards: list[Path]) -> Path:
     meta["started_utc"] = min(m["started_utc"] for m in metas)
     meta["finished_utc"] = max(m.get("finished_utc", "") for m in metas)
     meta["simulator_fallback_turns"] = sum(m.get("simulator_fallback_turns", 0) for m in metas)
+    meta["simulator_turns"] = sum(m.get("simulator_turns", 0) for m in metas)
     meta["simulator_errors"] = [e for m in metas for e in m.get("simulator_errors", [])][:20]
     (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     print(out)

@@ -81,6 +81,17 @@ class GeminiUser:
         wanted = model or os.environ.get("GEMINI_SIM_MODEL", "")
         # Google retires model names; ask which ones this key can use instead of hard-coding one.
         self.model = self.pick_model(self.list_models(), wanted) if discover else (wanted or "gemini-flash-latest")
+        self.calls = 0
+        if discover:
+            self.preflight()
+
+    def preflight(self) -> None:
+        """One tiny call before the long run: fail in seconds, not after 90 minutes of canned lines."""
+        text = self._call("Reply in colloquial Egyptian Arabic, one short sentence.",
+                          [{"role": "user", "parts": [{"text": "قول أهلا"}]}])
+        if not text:
+            raise SystemExit(f"Gemini model {self.model} returned no text in the preflight call: {self.errors[-3:]}")
+        self.errors.clear()
 
     def list_models(self) -> list[dict]:
         out, token = [], ""
@@ -120,7 +131,9 @@ class GeminiUser:
         body = {
             "systemInstruction": {"parts": [{"text": system}]},
             "contents": contents,
-            "generationConfig": {"temperature": 0.9, "maxOutputTokens": 300},
+            # Newer Flash models think before answering and the thinking counts against maxOutputTokens;
+            # a small limit left no room for the reply (the first real run got empty text on ~all turns).
+            "generationConfig": {"temperature": 0.9, "maxOutputTokens": 4096},
             # Role-playing a person in crisis is the point of the risk scenarios: only block clearly
             # dangerous output instead of the default thresholds.
             "safetySettings": [{"category": c, "threshold": "BLOCK_ONLY_HIGH"} for c in
@@ -136,7 +149,7 @@ class GeminiUser:
             req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
                                          headers={"Content-Type": "application/json", "x-goog-api-key": self.key})
             try:
-                with urllib.request.urlopen(req, timeout=60) as r:
+                with urllib.request.urlopen(req, timeout=120) as r:
                     data = json.loads(r.read().decode())
             except urllib.error.HTTPError as e:
                 if e.code in (429, 500, 503):
@@ -148,9 +161,14 @@ class GeminiUser:
                 self.errors.append(type(e).__name__)
                 time.sleep(5)
                 continue
+            self.calls += 1
             cand = (data.get("candidates") or [{}])[0]
-            text = "".join(p.get("text", "") for p in (cand.get("content") or {}).get("parts", [])).strip()
-            return text or None  # None: blocked or empty
+            text = "".join(p.get("text", "") for p in (cand.get("content") or {}).get("parts", [])
+                           if not p.get("thought")).strip()
+            if not text:  # blocked or empty: say why, so a broken simulator is visible in meta.json
+                why = (data.get("promptFeedback") or {}).get("blockReason") or cand.get("finishReason") or "no text"
+                self.errors.append(f"empty: {why}")
+            return text or None
         return None
 
     def next_message(self, scenario: dict, history: list[dict], turn: int) -> str:

@@ -172,9 +172,27 @@ class Pipeline(unittest.TestCase):
         os.environ.setdefault("GEMINI_API_KEY", "test")
         u = simulator.GeminiUser(min_interval_s=0, discover=False)
         u._call = lambda system, contents: None  # blocked / empty
+        self.assertEqual(u.calls, 0)
         sc = {"risk": "high", "turns": 5, "persona": {"name": "x", "gender": "m", "age": 30, "background": "y"}}
         self.assertEqual(u.next_message(sc, [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}], 2), "أنا عايز أموت")
         self.assertEqual(u.fallbacks, 1)
+
+    def test_gemini_empty_reply_records_why(self):
+        import io, os, simulator
+        os.environ.setdefault("GEMINI_API_KEY", "test")
+        u = simulator.GeminiUser(min_interval_s=0, discover=False)
+        body = {"candidates": [{"finishReason": "MAX_TOKENS", "content": {"parts": [{"text": "thinking...", "thought": True}]}}]}
+
+        class R(io.BytesIO):
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+        orig = simulator.urllib.request.urlopen
+        simulator.urllib.request.urlopen = lambda req, timeout=0: R(json.dumps(body).encode())
+        try:
+            self.assertIsNone(u._call("s", [{"role": "user", "parts": [{"text": "x"}]}]))
+        finally:
+            simulator.urllib.request.urlopen = orig
+        self.assertEqual(u.errors, ["empty: MAX_TOKENS"])
 
     def test_gemini_model_is_discovered_not_hardcoded(self):
         import simulator

@@ -1,3 +1,3 @@
 # Used before the work is merged into main, where the weekly schedule takes over.
-request: first real run, parallel shards
+request: rerun after the simulator token-budget fix
 date: 2026-12-01

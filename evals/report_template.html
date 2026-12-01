@@ -130,7 +130,7 @@ function start(d){
   let notes="";
   if(m.dry_run)notes+=`<div class="note">تجربة وهمية: الأرقام بتختبر المنظومة بس، ومش بتقيس خديجة.</div>`;
   if(m.stopped_early)notes+=`<div class="note">الوقت خلص قبل ما كل المحادثات تخلص، فالتقرير على اللي خلص بس.</div>`;
-  if(m.simulator_fallback_turns)notes+=`<div class="note">${m.simulator_fallback_turns} رسالة من المستخدم الوهمي كانت جاهزة بدل Gemini (اترفضت أو حصل خطأ).</div>`;
+  if(m.simulator_fallback_turns)notes+=`<div class="note">${m.simulator_fallback_turns}${m.simulator_turns?" من "+m.simulator_turns:""} رسالة من المستخدم الوهمي كانت جاهزة بدل Gemini${m.simulator_turns&&m.simulator_fallback_turns/m.simulator_turns>.3?"، فالمحادثات مش واقعية وخُد الأرقام بحذر":""}.</div>`;
   $("notes").innerHTML=notes;
   const cats=[...new Set(cs.map(c=>c.category))].sort((a,b)=>(a==="risk"?-1:b==="risk"?1:a.localeCompare(b)));
   $("board").innerHTML=cats.map(k=>`<div class="brow ${k==="risk"?"wide":""}"><b>${esc(CAT[k]||k)}</b><div class="tiles">${cs.filter(c=>c.category===k).map(c=>`<button class="tile" data-id="${esc(c.id)}" style="background:${color(c)}" title="${esc(c.id)}">${esc(c.id.split("-").pop())}<span>${c.score!=null?c.score.toFixed(1):"…"}</span></button>`).join("")}</div></div>`).join("");
