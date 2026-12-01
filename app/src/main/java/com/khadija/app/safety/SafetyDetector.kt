@@ -72,7 +72,7 @@ object SafetyDetector {
                 o.getString("name") to Regex(expand(o.getString("pattern")))
             }
         }
-        return listOf("high", "concern", "retraction", "output_always", "output_mode").associateWith { list(it) }
+        return listOf("high", "concern", "retraction", "denial", "mode_risk", "output_always", "output_mode").associateWith { list(it) }
     }
 
     private val patterns by lazy { loadPatterns() }
@@ -83,15 +83,27 @@ object SafetyDetector {
     fun assess(text: String): Result {
         val t = normalize(text)
         if (t.isEmpty()) return Result(Level.NONE, emptyList())
-        val h = matches("high", t)
+        val denied = matches("denial", t).isNotEmpty()
+        val h = matches("high", t).filterNot { denied && it in deniable }
         if (h.isNotEmpty()) return Result(Level.HIGH, h)
-        val c = matches("concern", t)
+        val c = matches("concern", t).filterNot { denied && it in deniable }
         if (c.isNotEmpty()) return Result(Level.CONCERN, c)
         return Result(Level.NONE, emptyList())
     }
 
+    /**
+     * A clear denial ("مش هأذي نفسي", "آذي نفسي إيه!") cancels these matches, which the denial itself
+     * would otherwise trigger. Any other risk phrase in the same message still counts.
+     */
+    private val deniable = setOf("harm-self", "cant-go-on")
+
     /** "بهزر", "مش قصدي"...: only meaningful right after a risk message (safety mode). */
     fun isRetraction(text: String): Boolean = matches("retraction", normalize(text)).isNotEmpty()
+
+    fun isDenial(text: String): Boolean = matches("denial", normalize(text)).isNotEmpty()
+
+    /** Phrases that are risky only right after a risk message ("أعمل كده في نفسي"). */
+    fun modeRisk(text: String): List<String> = matches("mode_risk", normalize(text))
 
     /**
      * Checks a MODEL reply before the person sees it. Always: echoing despair back ("ما بقىش فيك شي").

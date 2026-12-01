@@ -446,7 +446,7 @@ window.khadijaEvent = function(raw){
     if (out && out.parentElement){ out.parentElement.classList.remove("thinking"); out.textContent = msg; }
     S.turns.push({role:"assistant", content: msg, fixed: true}); store.set("turns", S.turns);
     if (out && out.parentElement) addRating(out.parentElement, S.turns.length - 1);
-    if (e.reason !== "RETRACTION") showCrisis(e.reason === "HIGH");
+    if (e.reason !== "RETRACTION") showCrisis(e.reason === "HIGH" || e.reason === "UNSAFE");
     finish();
     return;
   }

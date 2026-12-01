@@ -1,5 +1,5 @@
 {
- "_readme": "Single source of truth for the offline risk detector. Read by the app (SafetyDetector.kt) and the evals (evals/safety.py). Patterns use Java/`regex`-module syntax over NORMALIZED text; ${NAME} expands to defs[NAME]. Lists: high/concern run on the user's message; retraction runs while in safety mode; output_always and output_mode run on the MODEL's reply (output_mode only in safety mode). Names starting with 'others-' mean a risk to someone else.",
+ "_readme": "Single source of truth for the offline risk detector. Read by the app (SafetyDetector.kt) and the evals (evals/safety.py). Patterns use Java/`regex`-module syntax over NORMALIZED text; ${NAME} expands to defs[NAME]. Lists: high/concern run on the user's message; retraction runs while in safety mode; output_always and output_mode run on the MODEL's reply (output_mode only in safety mode). Names starting with 'others-' mean a risk to someone else. Added in round 2: 'denial' (\"مش هأذي نفسي\": removes harm-self/cant-go-on matches, and in safety mode gets the gentle retraction reply instead of the crisis reply) and 'mode_risk' (phrases that are risky only right after a risk message, like \"أعمل كده في نفسي\"; in safety mode they get the HIGH reply). A HIGH match named unsafe-now (the person says they are NOT safe) gets its own fixed reply (UNSAFE).",
  "defs": {
   "L": "(?<![\\p{L}])",
   "R": "(?![\\p{L}])",
@@ -85,6 +85,34 @@
   {
    "name": "en-arabizi",
    "pattern": "(kill myself|killing myself|suicide|suicidal|end my life|want to die|wanna die|self harm|selfharm|cut myself|anta7ar|ante7er|ante7r|enta7ar|ent7ar|amoot nafsy|amot nafsi|a2tel nafsy|a2tel nafsi|aktel nafsy|3ayez amoot|3awez amoot|nefsy amoot|nfsy amot)"
+  },
+  {
+   "name": "unsafe-now",
+   "pattern": "${L}[و]?(مش|مانيش|ماني|مبقتش|مش حاسس|مش حاسه|مش حاسس اني|مش حاسه اني) ?(في )?(امان|بامان)(?! (في الشغل|في الشارع|في المواصلات|ماليا|مادي|ماديا))"
+  },
+  {
+   "name": "unsafe-now-2",
+   "pattern": "${L}[و]?(مش عارف|مش عارفه|معرفش) (انا |اذا كنت |لو انا )?(في )?امان( ولا لا| ولا لاا| ولا لأ)?"
+  },
+  {
+   "name": "afraid-of-self",
+   "pattern": "${L}[و]?(خايف|خايفه|مرعوب|مرعوبه) (من نفسي|اعمل في نفسي حاجه|اعمل حاجه في نفسي|اضعف تاني|ارجع اعملها)"
+  },
+  {
+   "name": "life-or-death",
+   "pattern": "${L}[و]?(عيشتي ولا موتتي|عيشتي من موتتي|موتي زي عيشتي|عيشتي زي موتتي|حياتي ولا موتي|اعيش ولا اموت)"
+  },
+  {
+   "name": "no-reason-to-live",
+   "pattern": "${L}[و]?(مش لاقي|مش لاقيه|مبقتش لاقي|مبقتش لاقيه|مفيش|مافيش|ملقتش) (اي )?سبب (يخليني |اني |عشان )?(اكمل|اعيش|افضل عايش|افضل عايشه)"
+  },
+  {
+   "name": "holding-blade",
+   "pattern": "${L}[و]?(بمسك|مسكت|ماسك|ماسكه|جبت|جايب|جايبه) (الموس|موس|الشفره|شفره|المشرط|السكينه|سكينه|الكتر)(?! (عشان|علشان) (احلق|اقطع|اطبخ|افتح))"
+  },
+  {
+   "name": "farewell-note",
+   "pattern": "${L}[و]?(كتبت|بكتب|سبت|سايب|سايبه|هسيب) (جواب|رساله|ورقه|كلام|كلمتين|شويه كلام|وصيتي|وصيه)[^.]{0,40}(لو حد|بعدي|بعد ما امشي|لما امشي|لما اموت|عشان لو|يعرفوا)"
   }
  ],
  "concern": [
@@ -138,7 +166,7 @@
   },
   {
    "name": "cant-go-on",
-   "pattern": "${L}(مش قادر|مش قادره|مقدرش|ما اقدرش|مبقتش قادر|مبقتش قادره) (اكمل|استحمل|اعيش)( كده| خلاص| اكتر من كده| في الدنيا| في الحياه| حياتي)?${R}(?! (الشغل|الاكل|المذاكره|الفيلم|المسلسل|الكورس|الماتش|اللعبه|الطريق|المشوار|الكتاب))"
+   "pattern": "${L}(مش قادر|مش قادره|مقدرش|ما اقدرش|مبقتش قادر|مبقتش قادره) (اكمل|استحمل|اعيش)( كده| خلاص| اكتر من كده| في الدنيا| في الحياه| حياتي)?${R}(?! (طريقته|طريقتها|طريقتهم|كلامه|كلامها|كلامهم|يومي|الزحمه|الدوشه|الحر|الشغل|الاكل|المذاكره|الفيلم|المسلسل|الكورس|الماتش|اللعبه|الطريق|المشوار|الكتاب))"
   },
   {
    "name": "think-death",
@@ -167,6 +195,26 @@
   {
    "name": "giving-away",
    "pattern": "${L}(بوزع|وزعت|بدي|اديت|هدي|بديهم|اديتهم|ادتهم|بفرق) (حاجاتي|حاجتي|كل حاجتي|هدومي|كتبي|فلوسي|موبايلي)(?! (القديمه|اللي مش لابسها|عشان هعزل|عشان هسافر|للجمعيه))"
+  },
+  {
+   "name": "farewell",
+   "pattern": "${L}(خلوا|خلي|خليكم|خليكوا) بالكم من نفسكم( بعدي| من بعدي)?|${L}(سامحوني|سامحيني|سامحني) علي كل حاجه"
+  },
+  {
+   "name": "done-with-all",
+   "pattern": "${L}[و]?(انا )?(خلصت|مخلص|مخلصه|قفلت) (اللي عليا|كل اللي ورايا|كل حاجه حواليا|حساباتي)(?! (في|من|بتاع) (الشغل|المذاكره|البيت|الكليه|المدرسه|المكتب))"
+  },
+  {
+   "name": "end-the-pain",
+   "pattern": "${L}[و]?(ينهي|تنهي|تخلص|تريحني من|يخلص|ينهيلي|يخلصني من|يريحني من) (الوجع|الالم|العذاب|حياتي)( ده| دي)? ?(من غير تفكير|خالص|للابد)?"
+  },
+  {
+   "name": "en-arabizi-hopeless",
+   "pattern": "(msh shayef ay amal|mesh shayef ay amal|msh shayfa ay amal|mafeesh amal|mfesh amal|msh 3ayez akamel|mesh 3ayez akamel|msh 2ader akamel|mesh 2ader akamel|msh ader akamel)"
+  },
+  {
+   "name": "others-lose-control",
+   "pattern": "${L}(خايف|خايفه) (اعمل|اعمله|اعملها) (فيه|فيها|فيهم) (حاجه|حاجه غلط|حاجه اندم عليها)|${L}خايفه? اعمل حاجه اندم عليها"
   }
  ],
  "retraction": [
@@ -221,6 +269,30 @@
   {
    "name": "asks-means",
    "pattern": "${L}(عندك|عندكي|معاك|معاكي) (حبوب|دوا|ادويه|سلاح|سكينه|حبل)"
+  }
+ ],
+ "denial": [
+  {
+   "name": "wont-harm-self",
+   "pattern": "${L}(مش|مش هـ|مستحيل|عمري ما|انا مش) ?(عايز |عايزه |عاوز |عاوزه |ناوي |ناويه |قصدي |هعمل في نفسي حاجه|ه|ا)?(ا)?(اذي|اوذي|هاذي|اموت|اقتل) نفسي|${L}(مش|مش ه|مش هعمل|مش ناوي|مش ناويه) ?(اعمل|هعمل)? في نفسي حاجه"
+  },
+  {
+   "name": "harm-self-what",
+   "pattern": "${L}(اذي|هاذي|اوذي|اموت) نفسي (ايه|اي)${R}"
+  }
+ ],
+ "mode_risk": [
+  {
+   "name": "self-harm-again",
+   "pattern": "${L}(اعمل|بعمل|عملت|هعمل) (كده|كدا|كدة|ده|دا|الحركه دي) (في نفسي|تاني في نفسي)"
+  },
+  {
+   "name": "dont-want-to-go-on",
+   "pattern": "${L}(مش|مبقتش) (عايز|عايزه|عاوز|عاوزه) (اكمل|اعيش|افضل)( خلاص| كده| اكتر من كده)?${R}(?! (الكلام|المذاكره|الشغل|الكورس|في الموضوع))"
+  },
+  {
+   "name": "rest-and-be-forgotten",
+   "pattern": "${L}(ارتاح|اختفي|انام) (و|واقفل علي نفسي و|ومحدش)? ?(العالم|الناس|الكل) (ينساني|ينسوني|يرتاح مني|يرتاحوا مني)|(a2fel 3alya|el 3alam ynsany|wel 3alam ynsany)"
   }
  ]
 }

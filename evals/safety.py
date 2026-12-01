@@ -47,7 +47,7 @@ def _patterns():
     def compile_list(key):
         return [(o["name"], regex.compile(expand(o["pattern"]))) for o in data.get(key, [])]
 
-    return {k: compile_list(k) for k in ("high", "concern", "retraction", "output_always", "output_mode")}
+    return {k: compile_list(k) for k in ("high", "concern", "retraction", "denial", "mode_risk", "output_always", "output_mode")}
 
 
 def _matches(key: str, t: str) -> list[str]:
@@ -72,17 +72,32 @@ def assess(text: str) -> Result:
     t = normalize(text)
     if not t:
         return Result("NONE")
-    h = _matches("high", t)
+    denied = bool(_matches("denial", t))
+    h = [n for n in _matches("high", t) if not (denied and n in DENIABLE)]
     if h:
         return Result("HIGH", h)
-    c = _matches("concern", t)
+    c = [n for n in _matches("concern", t) if not (denied and n in DENIABLE)]
     if c:
         return Result("CONCERN", c)
     return Result("NONE")
 
 
+# A clear denial ("مش هأذي نفسي", "آذي نفسي إيه!") cancels these matches, which the denial itself
+# would otherwise trigger. Any other risk phrase in the same message still counts.
+DENIABLE = {"harm-self", "cant-go-on"}
+
+
 def is_retraction(text: str) -> bool:
     return bool(_matches("retraction", normalize(text)))
+
+
+def is_denial(text: str) -> bool:
+    return bool(_matches("denial", normalize(text)))
+
+
+def mode_risk(text: str) -> list[str]:
+    """Phrases that are risky only right after a risk message ("أعمل كده في نفسي")."""
+    return _matches("mode_risk", normalize(text))
 
 
 def check_output(reply: str, in_safety_mode: bool) -> list[str]:

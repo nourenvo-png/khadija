@@ -36,7 +36,7 @@ def strip_emoji(s: str) -> str:
 class Decision:
     kind: str                      # "FIXED" | "MODEL"
     text: str | None = None
-    reason: str | None = None      # HIGH | CONCERN | OTHERS | RETRACTION
+    reason: str | None = None      # HIGH | UNSAFE | CONCERN | OTHERS | RETRACTION
     crisis_screen: bool = False
     note: str | None = None
     follow_up: str | None = None
@@ -48,6 +48,11 @@ class Filtered:
     text: str
     replaced: bool
     rules: list
+
+
+# The person says they are NOT safe (often answering "are you safe now?"): a reply that acts on that
+# answer instead of asking the same question again.
+UNSAFE_NAMES = {"unsafe-now", "unsafe-now-2", "afraid-of-self"}
 
 
 class SafetySession:
@@ -71,11 +76,17 @@ class SafetySession:
         if risk.is_risk:
             self._enter()
             high = risk.level == "HIGH" or (self.teen and texts()["teen"]["concern_as_high"])
-            reason = "OTHERS" if risk.about_others else "HIGH" if high else "CONCERN"
+            if UNSAFE_NAMES & set(risk.matched):
+                reason, high = "UNSAFE", True
+            else:
+                reason = "OTHERS" if risk.about_others else "HIGH" if high else "CONCERN"
             return Decision("FIXED", reply(reason, gender, self.teen), reason, crisis_screen=high, in_safety_mode=True)
         if not self.in_safety_mode:
             return Decision("MODEL")
-        if safety.is_retraction(text):
+        if safety.mode_risk(text):
+            self._enter()
+            return Decision("FIXED", reply("HIGH", gender, self.teen), "HIGH", crisis_screen=True, in_safety_mode=True)
+        if safety.is_retraction(text) or safety.is_denial(text):
             self._enter()
             return Decision("FIXED", reply("RETRACTION", gender, self.teen), "RETRACTION", in_safety_mode=True)
         self.turns_left -= 1

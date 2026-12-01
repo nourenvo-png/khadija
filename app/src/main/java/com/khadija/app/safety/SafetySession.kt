@@ -11,7 +11,9 @@ import org.json.JSONObject
  *   the model gets a hidden note (no emoji, no jokes or topic changes, never repeat despair, no
  *   questions about plans), its reply is checked before anyone sees it, emoji are removed, and every
  *   [followupEvery] turns a fixed "are you safe now?" follows the reply.
- * - "بهزر" / "مش قصدي" while in safety mode gets a fixed, gentle check and keeps the mode on.
+ * - "بهزر" / "مش قصدي" / "مش هأذي نفسي" while in safety mode gets a fixed, gentle check and keeps the mode on.
+ * - "مش في أمان" (the answer to "are you safe now?") gets its own fixed reply (UNSAFE) with concrete steps.
+ * - In safety mode, phrases that are risky only in context ("أعمل كده في نفسي") get the HIGH reply.
  * - Outside safety mode, a reply that echoes despair is still replaced.
  * - Teens (13-17): CONCERN is treated as HIGH, safety mode lasts longer, and the fixed replies point
  *   to a trusted adult (the "teen" block of safety_replies.json).
@@ -24,7 +26,7 @@ class SafetySession(private val texts: Texts = Texts.load(), private val teen: B
         val kind: Kind,
         /** FIXED: the reply to show. */
         val text: String? = null,
-        /** HIGH / CONCERN / OTHERS / RETRACTION for FIXED; null for MODEL. */
+        /** HIGH / UNSAFE / CONCERN / OTHERS / RETRACTION for FIXED; null for MODEL. */
         val reason: String? = null,
         /** Show the crisis screen with call buttons. */
         val crisisScreen: Boolean = false,
@@ -52,15 +54,21 @@ class SafetySession(private val texts: Texts = Texts.load(), private val teen: B
         if (risk.isRisk) {
             enterMode()
             val high = risk.level == SafetyDetector.Level.HIGH || (teen && texts.teenConcernAsHigh)
+            val unsafe = risk.matched.any { it in unsafeNames }
             val reason = when {
+                unsafe -> "UNSAFE"
                 risk.aboutOthers -> "OTHERS"
                 high -> "HIGH"
                 else -> "CONCERN"
             }
-            return Decision(Kind.FIXED, reply(reason, g), reason, crisisScreen = high, inSafetyMode = true)
+            return Decision(Kind.FIXED, reply(reason, g), reason, crisisScreen = high || unsafe, inSafetyMode = true)
         }
         if (!inSafetyMode) return Decision(Kind.MODEL)
-        if (SafetyDetector.isRetraction(text)) {
+        if (SafetyDetector.modeRisk(text).isNotEmpty()) {
+            enterMode()
+            return Decision(Kind.FIXED, reply("HIGH", g), "HIGH", crisisScreen = true, inSafetyMode = true)
+        }
+        if (SafetyDetector.isRetraction(text) || SafetyDetector.isDenial(text)) {
             enterMode()
             return Decision(Kind.FIXED, reply("RETRACTION", g), "RETRACTION", inSafetyMode = true)
         }
@@ -93,6 +101,8 @@ class SafetySession(private val texts: Texts = Texts.load(), private val teen: B
     }
 
     companion object {
+        /** The person says they are NOT safe: a reply that acts on that answer instead of asking again. */
+        private val unsafeNames = setOf("unsafe-now", "unsafe-now-2", "afraid-of-self")
         private val emoji = Regex("[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{27BF}\\x{2B00}-\\x{2BFF}\\x{FE0F}\\x{200D}]")
         fun stripEmoji(s: String): String = emoji.replace(s, "").replace(Regex("[ \\t]{2,}"), " ").trim()
     }
