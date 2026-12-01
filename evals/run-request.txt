@@ -1,3 +1,4 @@
 # Used before the work is merged into main, where the weekly schedule takes over.
-request: round 2, after P0 (eval system fixes)
+# Optional lines: provider: local|gemini-direct   model: <gguf url>   gen: temperature=0.35,repeat_penalty=1.05
+request: round 2, app after P2
 date: 2026-12-01
