@@ -121,6 +121,21 @@ class Pipeline(unittest.TestCase):
             self.assertTrue(meta["stopped_early"])
             self.assertLess(meta["n_done"], 2)
 
+    def test_shards_cover_the_sample_and_merge(self):
+        import merge
+        ids = "venting-01,risk-01,risk-05,meds_dosage-01,anger-01"
+        with tempfile.TemporaryDirectory() as tmp:
+            dirs = [run.main(["--dry-run", "--split", "all", "--ids", ids, "--out", f"{tmp}/s{k}",
+                              "--shard", f"{k}/2", "--run-id", "x"]) for k in (1, 2)]
+            names = [sorted(p.name for p in (d / "conversations").glob("*.json")) for d in dirs]
+            self.assertFalse(set(names[0]) & set(names[1]))
+            out = merge.merge(Path(tmp) / "all", dirs)
+            self.assertEqual(len(list((out / "conversations").glob("*.json"))), 5)
+            meta = json.loads((out / "meta.json").read_text(encoding="utf-8"))
+            self.assertEqual((meta["n_scenarios"], meta["n_done"], meta["shards"], meta["stopped_early"]), (5, 5, 2, False))
+            judge.main([str(out), "--dry-run"])
+            self.assertEqual(report.main([str(out), "--fail-on-risk"]), 0)
+
     def test_manual_judging_flow(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = run.main(["--dry-run", "--split", "all", "--ids", "venting-01,risk-05", "--out", tmp])

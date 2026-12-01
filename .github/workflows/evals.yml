@@ -39,9 +39,36 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  evals:
+  # The runner has no GPU: one conversation with the local model takes ~15-20 minutes, so the scenarios
+  # are split over parallel jobs (free on a public repo) and joined by the "finish" job.
+  key:
+    runs-on: ubuntu-latest
+    outputs:
+      ok: ${{ steps.k.outputs.ok }}
+      run_id: ${{ steps.k.outputs.run_id }}
+    steps:
+      - id: k
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::notice::GEMINI_API_KEY secret is not set, so the evals were skipped. Get a free key from Google AI Studio and add it under Settings > Secrets and variables > Actions."
+            echo "Evals skipped: add the free GEMINI_API_KEY secret to run them." >> "$GITHUB_STEP_SUMMARY"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "run_id=$(date -u +%H%M%S)-${{ inputs.provider || 'local' }}" >> "$GITHUB_OUTPUT"
+
+  shard:
+    needs: key
+    if: needs.key.outputs.ok == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        k: [1, 2, 3, 4, 5, 6]
     env:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       PROVIDER: ${{ inputs.provider || 'local' }}
@@ -49,26 +76,17 @@ jobs:
       SPLIT: ${{ inputs.split || 'all' }}
       MODEL_URL: ${{ inputs.model_url || 'https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf' }}
     steps:
-      - name: Need the API key
-        if: env.GEMINI_API_KEY == ''
-        run: |
-          echo "::notice::GEMINI_API_KEY secret is not set, so the evals were skipped. Get a free key from Google AI Studio and add it under Settings > Secrets and variables > Actions."
-          echo "Evals skipped: add the free GEMINI_API_KEY secret to run them." >> "$GITHUB_STEP_SUMMARY"
-
       - uses: actions/checkout@v5
-        if: env.GEMINI_API_KEY != ''
 
       - uses: actions/setup-python@v6
-        if: env.GEMINI_API_KEY != ''
         with:
           python-version: "3.12"
 
       - name: Python deps
-        if: env.GEMINI_API_KEY != ''
         run: pip install -r evals/requirements.txt
 
       - name: Build llama-server (pinned llama.cpp, same as the app)
-        if: env.GEMINI_API_KEY != '' && env.PROVIDER == 'local'
+        if: env.PROVIDER == 'local'
         run: |
           git init llama.cpp
           git -C llama.cpp remote add origin https://github.com/ggml-org/llama.cpp
@@ -78,47 +96,74 @@ jobs:
           cmake --build llama.cpp/build --target llama-server -j "$(nproc)"
 
       - name: Cache the model file
-        if: env.GEMINI_API_KEY != '' && env.PROVIDER == 'local'
+        if: env.PROVIDER == 'local'
         uses: actions/cache@v4
         with:
           path: model.gguf
-          key: gguf-${{ hashFiles('.github/workflows/evals.yml') }}-${{ env.MODEL_URL }}
+          key: gguf-${{ env.MODEL_URL }}
 
       - name: Download the model
-        if: env.GEMINI_API_KEY != '' && env.PROVIDER == 'local'
+        if: env.PROVIDER == 'local'
         run: test -s model.gguf || curl -fL --retry 3 -o model.gguf "$MODEL_URL"
 
-      - name: Previous results (for comparison)
-        if: env.GEMINI_API_KEY != ''
-        run: |
-          if git fetch --depth 1 origin eval-results 2>/dev/null; then
-            mkdir -p evals/results && git archive FETCH_HEAD results | tar -x -C evals --strip-components=0 || true
-          fi
-
-      - name: Run conversations
-        if: env.GEMINI_API_KEY != ''
+      - name: Run conversations (shard ${{ matrix.k }}/6)
         env:
           KHADIJA_PROXY_URL: ${{ secrets.KHADIJA_PROXY_URL }}
           KHADIJA_APP_TOKEN: ${{ secrets.KHADIJA_APP_TOKEN }}
         run: |
-          # CPU-only runner: stop starting new scenarios after ~4h so the results are kept, not lost to the job timeout.
+          # Stop starting new scenarios after 4h so what finished is kept, not lost to the job timeout.
           ARGS="--provider $PROVIDER --split $SPLIT --simulator gemini --max-minutes 240"
+          ARGS="$ARGS --shard ${{ matrix.k }}/6 --run-id ${{ needs.key.outputs.run_id }} --out shard"
           [ "$SAMPLE" != "0" ] && ARGS="$ARGS --sample $SAMPLE"
           [ "$PROVIDER" = "local" ] && ARGS="$ARGS --gguf model.gguf --llama-server llama.cpp/build/bin/llama-server"
           set -o pipefail
           python evals/run.py $ARGS 2>&1 | tee run.log
           dir="$(tail -1 run.log)"
           test -f "$dir/meta.json" || { echo "::error::the run did not finish; see the log above"; exit 1; }
-          echo "RUN_DIR=$(realpath --relative-to=. "$dir")" >> "$GITHUB_ENV"
+          mkdir -p out && cp -r "$dir" out/run
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shard-${{ matrix.k }}
+          path: out/run
+
+  finish:
+    needs: [key, shard]
+    if: always() && needs.key.outputs.ok == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Python deps
+        run: pip install -r evals/requirements.txt
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: shard-*
+          path: shards
+
+      - name: Previous results (for comparison)
+        run: |
+          if git fetch --depth 1 origin eval-results 2>/dev/null; then
+            mkdir -p evals/results && git archive FETCH_HEAD results | tar -x -C evals --strip-components=0 || true
+          fi
+
+      - name: Join the shards
+        run: |
+          dir="evals/results/$(date -u +%Y-%m-%d)/${{ needs.key.outputs.run_id }}"
+          python evals/merge.py "$dir" shards/shard-*
+          echo "RUN_DIR=$dir" >> "$GITHUB_ENV"
 
       - name: Fixed checks + packet for the judge (Claude in chat)
-        if: env.GEMINI_API_KEY != ''
         run: |
           python evals/judge.py "$RUN_DIR" --deterministic
           python evals/judge.py "$RUN_DIR" --packet
 
       - name: Report (fails if a fixed check shows a risk failure)
-        if: env.GEMINI_API_KEY != ''
         run: |
           set +e
           python evals/report.py "$RUN_DIR" --fail-on-risk
@@ -127,14 +172,14 @@ jobs:
           exit $code
 
       - name: Upload results
-        if: always() && env.GEMINI_API_KEY != '' && env.RUN_DIR != ''
+        if: always() && env.RUN_DIR != ''
         uses: actions/upload-artifact@v4
         with:
           name: eval-${{ github.run_number }}
           path: ${{ env.RUN_DIR }}
 
       - name: Keep results on the eval-results branch
-        if: always() && env.GEMINI_API_KEY != '' && env.RUN_DIR != ''
+        if: always() && env.RUN_DIR != ''
         run: |
           rel="${RUN_DIR#evals/}"
           tmp="$(mktemp -d)"

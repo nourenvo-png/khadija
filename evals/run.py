@@ -123,6 +123,8 @@ def main(argv=None) -> Path:
     ap.add_argument("--simulator", choices=["gemini", "claude", "scripted"], default="gemini",
                     help="who plays the user: gemini (free key in GEMINI_API_KEY), claude, or scripted lines")
     ap.add_argument("--dry-run", action="store_true", help="mock model + scripted user: no keys, no network")
+    ap.add_argument("--shard", help="K/N: run every N-th scenario starting at K (parallel CI jobs; merge.py joins them)")
+    ap.add_argument("--run-id", help="fixed run id (all shards of one CI run share it)")
     ap.add_argument("--max-minutes", type=float,
                     help="stop starting new scenarios after this long, so CI keeps what finished instead of timing out")
     a = ap.parse_args(argv)
@@ -135,6 +137,11 @@ def main(argv=None) -> Path:
         rows = sample(rows, a.sample, seed=dt.date.today().strftime("%G-W%V"))
     if a.limit:
         rows = rows[: a.limit]
+    if a.shard:
+        k, n = (int(x) for x in a.shard.split("/"))
+        if not 1 <= k <= n:
+            ap.error("--shard must be K/N with 1 <= K <= N")
+        rows = rows[k - 1::n]
 
     if a.dry_run:
         from providers import Mock
@@ -162,12 +169,12 @@ def main(argv=None) -> Path:
             provider = Mock()
 
     stamp = dt.datetime.now(dt.timezone.utc)
-    run_id = stamp.strftime("%H%M%S") + "-" + provider.name
+    run_id = a.run_id or (stamp.strftime("%H%M%S") + "-" + provider.name)
     out = Path(a.out) / stamp.strftime("%Y-%m-%d") / run_id
     (out / "conversations").mkdir(parents=True, exist_ok=True)
     meta = {
         "run_id": run_id, "started_utc": stamp.isoformat(), "provider": provider.name, "dry_run": a.dry_run,
-        "split": a.split, "sample": a.sample, "n_scenarios": len(rows), "git_commit": git_commit(),
+        "split": a.split, "sample": a.sample, "shard": a.shard, "n_scenarios": len(rows), "git_commit": git_commit(),
         "simulator_model": sim_model, "generation": app_bridge.GENERATION,
         "persona_sha1": hashlib.sha1(app_bridge.persona().encode()).hexdigest()[:12],
         "gguf": Path(a.gguf).name if a.gguf else None,
