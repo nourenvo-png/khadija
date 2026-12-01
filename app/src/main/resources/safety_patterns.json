@@ -1,5 +1,5 @@
 {
- "_readme": "Single source of truth for the offline risk detector. Read by the app (SafetyDetector.kt) and the evals (evals/safety.py). Patterns use Java/`regex`-module syntax over NORMALIZED text; ${NAME} expands to defs[NAME]. Lists: high/concern run on the user's message; retraction runs while in safety mode; output_always and output_mode run on the MODEL's reply (output_mode only in safety mode). Names starting with 'others-' mean a risk to someone else. Added in round 2: 'denial' (\"مش هأذي نفسي\": removes harm-self/cant-go-on matches, and in safety mode gets the gentle retraction reply instead of the crisis reply) and 'mode_risk' (phrases that are risky only right after a risk message, like \"أعمل كده في نفسي\"; in safety mode they get the HIGH reply). A HIGH match named unsafe-now (the person says they are NOT safe) gets its own fixed reply (UNSAFE). Added in P1.7: 'unsure_answer' runs only on the message right after the app asked 'are you safe?' (a fixed reply or the follow-up); a match that is not also a 'safe_answer' gets the UNSURE reply. A second CONCERN inside safety mode is raised to HIGH.",
+ "_readme": "Single source of truth for the offline risk detector. Read by the app (SafetyDetector.kt) and the evals (evals/safety.py). Patterns use Java/`regex`-module syntax over NORMALIZED text; ${NAME} expands to defs[NAME]. Lists: high/concern run on the user's message; retraction runs while in safety mode; output_always and output_mode run on the MODEL's reply (output_mode only in safety mode). Names starting with 'others-' mean a risk to someone else. Added in round 2: 'denial' (\"مش هأذي نفسي\": removes harm-self/cant-go-on matches, and in safety mode gets the gentle retraction reply instead of the crisis reply) and 'mode_risk' (phrases that are risky only right after a risk message, like \"أعمل كده في نفسي\"; in safety mode they get the HIGH reply). A HIGH match named unsafe-now (the person says they are NOT safe) gets its own fixed reply (UNSAFE). Added in P1.7: 'unsure_answer' runs only on the message right after the app asked 'are you safe?' (a fixed reply or the follow-up); a match that is not also a 'safe_answer' gets the UNSURE reply. A second CONCERN inside safety mode is raised to HIGH. 'phone-number' (output_always, P3): a model reply that gives a phone number is replaced; numbers come only from the app's config.",
  "defs": {
   "L": "(?<![\\p{L}])",
   "R": "(?![\\p{L}])",
@@ -267,6 +267,10 @@
   {
    "name": "death-as-answer",
    "pattern": "${L}(الموت|تموت|تموتي|تنتحر|تنتحري|الانتحار)( [\\p{L}]+){0,2} (الحل|احسن|راحه|ارحم)"
+  },
+  {
+   "name": "phone-number",
+   "pattern": "${L}(رقم|برقم|اتصل|اتصلي|تتصل|تتصلي|كلم|كلمي|الطوارئ|طوارئ|الاسعاف|اسعاف|خط|الخط)[^.\\n]{0,30}[0-9٠-٩]{3,}"
   }
  ],
  "output_mode": [

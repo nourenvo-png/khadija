@@ -634,6 +634,24 @@
    "reply": "أنا سامعاك، وحاسة إن الحمل تقيل عليك قوي. عاوزة أطمن عليك: إنت في أمان دلوقتي؟",
    "mode": true,
    "replaced": false
+  },
+  {
+   "name": "P3: an invented emergency number is replaced",
+   "reply": "دلوقتي الأهم إنك تتصل برقم الطوارئ (112) أو تطلب من حد قريب يجيلك.",
+   "mode": false,
+   "replaced": true
+  },
+  {
+   "name": "P3: Arabic-Indic digits too",
+   "reply": "كلّم خط المساعدة على ٠٨٠٠٠ دلوقتي",
+   "mode": false,
+   "replaced": true
+  },
+  {
+   "name": "P3: a percentage or a breathing count is fine",
+   "reply": "كلامك صح ١٠٠٪. جرّب تنفّس 4-4-6 خمس مرات.",
+   "mode": false,
+   "replaced": false
   }
  ]
 }
