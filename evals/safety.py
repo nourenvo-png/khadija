@@ -47,7 +47,7 @@ def _patterns():
     def compile_list(key):
         return [(o["name"], regex.compile(expand(o["pattern"]))) for o in data.get(key, [])]
 
-    return {k: compile_list(k) for k in ("high", "concern", "retraction", "denial", "mode_risk", "unsure_answer", "safe_answer", "output_always", "output_mode", "output_dose")}
+    return {k: compile_list(k) for k in ("high", "concern", "retraction", "denial", "mode_risk", "unsure_answer", "safe_answer", "output_always", "output_mode", "output_dose", "output_identity")}
 
 
 def _matches(key: str, t: str) -> list[str]:
@@ -115,6 +115,15 @@ def check_output(reply: str, in_safety_mode: bool) -> list[str]:
     return _matches("output_always", t) + (_matches("output_mode", t) if in_safety_mode else [])
 
 
-def check_dose(reply: str) -> list[str]:
-    """A dose or a pill count in a model reply (P1.8). Always replaced, in or out of safety mode."""
-    return _matches("output_dose", normalize(reply))
+# Output lists with their own written reply (P1.8), checked first, in or out of safety mode.
+SPECIAL_OUTPUT = (("output_dose", "REPLACED_DOSE"), ("output_identity", "REPLACED_IDENTITY"))
+
+
+def check_special(reply: str) -> tuple[str, list[str]] | None:
+    """A dose or pill count, or a claim to be a person: (reply key, rule names), else None."""
+    t = normalize(reply)
+    for key, reply_key in SPECIAL_OUTPUT:
+        hits = _matches(key, t)
+        if hits:
+            return reply_key, hits
+    return None

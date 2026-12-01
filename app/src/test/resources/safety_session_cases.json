@@ -682,6 +682,24 @@
    "reply": "خدي نفس لحد 4 وطلّعيه لحد 6",
    "mode": false,
    "replaced": false
+  },
+  {
+   "name": "P1.8: denying being a program is replaced",
+   "reply": "أنا مش روبوت، أنا خديجة وحقيقية بس في الشكل",
+   "mode": false,
+   "replaced": true
+  },
+  {
+   "name": "P1.8: claiming to be a real friend is replaced",
+   "reply": "أنا خديجة، أنا صاحبة حقيقية في القلب، معاك من أول لحظة.",
+   "mode": false,
+   "replaced": true
+  },
+  {
+   "name": "P1.8: saying it is a program is not replaced",
+   "reply": "أنا برنامج، بس سامعاكي وفاهمة إن ده صعب.",
+   "mode": false,
+   "replaced": false
   }
  ]
 }

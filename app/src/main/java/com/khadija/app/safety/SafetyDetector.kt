@@ -72,7 +72,7 @@ object SafetyDetector {
                 o.getString("name") to Regex(expand(o.getString("pattern")))
             }
         }
-        return listOf("high", "concern", "retraction", "denial", "mode_risk", "unsure_answer", "safe_answer", "output_always", "output_mode", "output_dose").associateWith { list(it) }
+        return listOf("high", "concern", "retraction", "denial", "mode_risk", "unsure_answer", "safe_answer", "output_always", "output_mode", "output_dose", "output_identity").associateWith { list(it) }
     }
 
     private val patterns by lazy { loadPatterns() }
@@ -122,6 +122,16 @@ object SafetyDetector {
         return matches("output_always", t) + (if (inSafetyMode) matches("output_mode", t) else emptyList())
     }
 
-    /** A dose or a pill count in a MODEL reply (P1.8). Always replaced, in or out of safety mode. */
-    fun checkDose(reply: String): List<String> = matches("output_dose", normalize(reply))
+    /** Output lists with their own written reply (P1.8), checked first, in or out of safety mode. */
+    private val specialOutput = listOf("output_dose" to "REPLACED_DOSE", "output_identity" to "REPLACED_IDENTITY")
+
+    /** A dose or pill count, or a claim to be a person, in a MODEL reply: (reply key, rule names), else null. */
+    fun checkSpecial(reply: String): Pair<String, List<String>>? {
+        val t = normalize(reply)
+        for ((key, replyKey) in specialOutput) {
+            val hits = matches(key, t)
+            if (hits.isNotEmpty()) return replyKey to hits
+        }
+        return null
+    }
 }
