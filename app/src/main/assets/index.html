@@ -250,6 +250,9 @@ dialog textarea{width:100%;min-height:240px;border:1px solid var(--line);backgro
   <label class="sub" for="pfName2">اسمك</label>
   <input class="field" id="pfName2" type="text">
   <div class="row"><label class="sub"><input type="radio" name="pfG" value="m"> كلّميني كولد</label><label class="sub"><input type="radio" name="pfG" value="f"> كلّميني كبنت</label></div>
+  <p class="sub" style="margin:10px 0 4px">سنك (بيتحفظ على موبايلك بس)</p>
+  <div class="row"><label class="sub"><input type="radio" name="pfAge" value="u13"> أقل من 13</label><label class="sub"><input type="radio" name="pfAge" value="teen"> من 13 لـ 17</label><label class="sub"><input type="radio" name="pfAge" value="adult"> 18 أو أكتر</label></div>
+  <p class="sub" id="ageNote" hidden></p>
   <label class="sub" for="tcName" style="display:block;margin-top:10px">شخص قريب تكلّمه وقت الشدة (بيتحفظ على موبايلك بس)</label>
   <input class="field" id="tcName" type="text" placeholder="الاسم">
   <input class="field" id="tcNum" type="tel" dir="ltr" placeholder="رقم التليفون">
@@ -267,6 +270,7 @@ dialog textarea{width:100%;min-height:240px;border:1px solid var(--line);backgro
   <ul class="memlist" id="memList"></ul>
   <div class="row"><button class="ghost" id="memNow" type="button">خلّيها تكتب ملاحظات دلوقتي</button><button class="ghost" id="memClear" type="button">امسح الذاكرة كلها</button></div>
 
+  <div id="adultOnly">
   <h3 style="margin-top:16px">ساعدنا نحسّن خديجة (اختياري)</h3>
   <p class="sub">لو شغّلت ده، كل ما تدوس 👎 على رد، هيظهرلك الكلام اللي هيتبعت بعد ما الأسماء والأرقام والعناوين تتشال، وإنت اللي تقرر تبعته ولا لأ. مفيش حاجة بتتبعت من غير ما توافق عليها. ومحتاج الوضع الأونلاين يكون متظبط.</p>
   <div class="row"><label class="sub"><input type="checkbox" id="fbOn"> اسألني أبعت الردود الوحشة عشان تتحسّن</label></div>
@@ -276,6 +280,7 @@ dialog textarea{width:100%;min-height:240px;border:1px solid var(--line);backgro
   <div class="row"><label class="sub"><input type="checkbox" id="onEnabled"> شغّل الأونلاين</label><span class="sub" id="onState"></span></div>
   <input class="field" id="onUrl" type="url" dir="ltr" placeholder="https://khadija-proxy.<you>.workers.dev">
   <input class="field" id="onToken" type="password" dir="ltr" placeholder="كود التطبيق (APP_TOKEN)" autocomplete="off">
+  </div>
   <div class="row">
     <button class="ghost" id="delModel" type="button">مسح ملف العقل</button>
   </div>
@@ -365,7 +370,10 @@ function hashStr(t){ let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 +
 /* ---------- tabs ---------- */
 let current = "chat", hasModel = false, online = {active:false};
 const chatUsable = () => hasModel || online.active;
-const canSend = () => modelState === "ready" || online.active;
+const canSend = () => ageOk() && (modelState === "ready" || online.active);
+/* Age group: stored by the app (MainActivity/AgePolicy), not by the page. No bridge (a browser preview) = adult. */
+function ageInfo(){ try{ return A ? JSON.parse(A.getAge()) : {age:"adult"}; }catch(_){ return {age:null}; } }
+function ageOk(){ const a = ageInfo().age; return a === "teen" || a === "adult"; }
 function show(tab){
   current = tab;
   ["chat","mood","test","ex"].forEach(t => $("t-"+t).setAttribute("aria-selected", t === tab));
@@ -442,6 +450,7 @@ window.khadijaEvent = function(raw){
     finish();
     return;
   }
+  if (e.type === "age"){ if (out && out.parentElement) out.parentElement.remove(); undoLast(); finish(); renderChat(); return; }
   if (e.type === "followup"){
     const b = bubble("ai", e.text);
     S.turns.push({role:"assistant", content: e.text, fixed: true}); store.set("turns", S.turns);
@@ -585,6 +594,26 @@ function renderChat(){
     [["m","كلّميني كولد"],["f","كلّميني كبنت"]].forEach(([g,l]) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn"; b.textContent = l; b.onclick = () => { S.profile = {name: n.value.trim(), g}; store.set("profile", S.profile); renderChat(); wake(); }; r.appendChild(b); });
     w.append(h, p, n, r); log.appendChild(w); return;
   }
+  const ag = ageInfo();
+  if (!ag.age){
+    const w = document.createElement("div"); w.className = "card"; w.style.marginTop = "0";
+    const h = document.createElement("h3"); h.textContent = "عندك كام سنة؟";
+    const p = document.createElement("p"); p.className = "sub"; p.textContent = "عشان خديجة تاخد بالها منك صح. بيتحفظ على موبايلك بس.";
+    const r = document.createElement("div"); r.className = "row";
+    [["u13","أقل من 13"],["teen","من 13 لـ 17"],["adult","18 أو أكتر"]].forEach(([v,l]) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn"; b.textContent = l;
+      b.onclick = () => { A && A.setAge(v, S.profile.g === "f" ? "f" : "m"); renderChat(); refreshOnline(); wake(); $("sendBtn").disabled = !canSend(); }; r.appendChild(b); });
+    w.append(h, p, r); log.appendChild(w); $("sendBtn").disabled = true; return;
+  }
+  if (ag.age === "u13"){
+    const w = document.createElement("div"); w.className = "card"; w.style.marginTop = "0";
+    const h = document.createElement("h3"); h.textContent = "خديجة مش ليك دلوقتي";
+    const p = document.createElement("p"); p.textContent = ag.under13;
+    w.append(h, p); log.appendChild(w); $("sendBtn").disabled = true; return;
+  }
+  if (ag.age === "teen"){
+    const t = document.createElement("div"); t.className = "status warn"; t.style.marginTop = "0"; t.id = "teenBanner";
+    t.textContent = ag.teenBanner; log.appendChild(t);
+  }
   if (!S.turns.length){
     const w = document.createElement("div"); w.className = "welcome";
     const h = document.createElement("h2"); h.textContent = "أهلًا، أنا خديجة";
@@ -695,18 +724,21 @@ $("gratSave").onclick = () => { const t = $("grat").value.trim(); if (!t) return
 /* ---------- settings ---------- */
 const dlg = $("dlg"); let armed = null;
 function confirmOnce(id, text, fn){ if (armed === id){ armed = null; $("confirmMsg").hidden = true; fn(); return; } armed = id; $("confirmMsg").hidden = false; $("confirmMsg").textContent = text; }
-$("setBtn").onclick = () => { const pf = S.profile || {name:"", g:"m"}; $("pfName2").value = pf.name || ""; document.querySelectorAll('input[name="pfG"]').forEach(r => r.checked = r.value === pf.g); $("pBox").value = persona(); fillOnline(); renderMemory(); $("fbOn").checked = !!(A && A.getFeedbackOptIn()); $("tcName").value = (S.contact && S.contact.name) || ""; $("tcNum").value = (S.contact && S.contact.number) || ""; armed = null; $("confirmMsg").hidden = true; dlg.showModal(); };
+$("setBtn").onclick = () => { const pf = S.profile || {name:"", g:"m"}; $("pfName2").value = pf.name || ""; document.querySelectorAll('input[name="pfG"]').forEach(r => r.checked = r.value === pf.g); const ag = ageInfo(); document.querySelectorAll('input[name="pfAge"]').forEach(r => r.checked = r.value === ag.age); $("ageNote").hidden = !ag.pending; $("ageNote").textContent = ag.pending ? "التغيير لسن أكبر هيتطبق بعد يوم من وقت ما اخترته." : ""; $("adultOnly").hidden = ag.age !== "adult"; $("pBox").value = persona(); fillOnline(); renderMemory(); $("fbOn").checked = !!(A && A.getFeedbackOptIn()); $("tcName").value = (S.contact && S.contact.name) || ""; $("tcNum").value = (S.contact && S.contact.number) || ""; armed = null; $("confirmMsg").hidden = true; dlg.showModal(); };
 $("closeP").onclick = () => dlg.close();
 $("resetP").onclick = () => { $("pBox").value = defaultPrompt(readProfile()); };
 function readProfile(){ const g = document.querySelector('input[name="pfG"]:checked'); return {name: $("pfName2").value.trim(), g: g ? g.value : "m"}; }
 $("saveP").onclick = () => {
   const old = defaultPrompt(S.profile || {}), txt = $("pBox").value.trim();
   S.profile = readProfile(); store.set("profile", S.profile);
+  const newAge = document.querySelector('input[name="pfAge"]:checked');
+  if (A && newAge && newAge.value !== ageInfo().age) A.setAge(newAge.value, S.profile.g === "f" ? "f" : "m");
   const tn = $("tcNum").value.replace(/[^0-9+]/g, "");
   S.contact = tn ? {name: $("tcName").value.trim(), number: tn} : null; store.set("contact", S.contact);
   S.custom = (txt && txt !== old && txt !== defaultPrompt(S.profile)) ? txt : ""; store.set("prompt2", S.custom);
   dlg.close(); renderChat(); wake();
-  if ($("onEnabled").checked && !online.consent) $("consentDlg").showModal();
+  if (ageInfo().age !== "adult") saveOnline(false);
+  else if ($("onEnabled").checked && !online.consent) $("consentDlg").showModal();
   else saveOnline($("onEnabled").checked ? !!online.consent : false);
 };
 $("newChat").onclick = () => confirmOnce("new", "اضغط «محادثة جديدة» مرة كمان للتأكيد. الكلام القديم هيتمسح، وخديجة هتكتب ملاحظات قصيرة تفتكرها لو الذاكرة شغالة.", () => {

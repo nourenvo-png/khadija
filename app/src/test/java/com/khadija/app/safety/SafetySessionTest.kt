@@ -17,7 +17,8 @@ class SafetySessionTest {
         for (i in 0 until list.length()) {
             val c = list.getJSONObject(i)
             val g = c.getString("gender")
-            val s = SafetySession(texts)
+            val teen = c.optBoolean("teen", false)
+            val s = SafetySession(texts, teen)
             val steps = c.getJSONArray("steps")
             for (k in 0 until steps.length()) {
                 val step = steps.getJSONObject(k)
@@ -29,7 +30,7 @@ class SafetySessionTest {
                 if (d.kind == SafetySession.Kind.FIXED) {
                     assertEquals(where, e.getString("reason"), d.reason)
                     assertEquals(where, e.getBoolean("crisis"), d.crisisScreen)
-                    assertEquals(where, texts.reply(e.getString("reason"), g), d.text)
+                    assertEquals(where, if (teen) texts.teenReply(e.getString("reason"), g) else texts.reply(e.getString("reason"), g), d.text)
                 } else {
                     assertEquals(where, e.getBoolean("followup"), d.followUp != null)
                     assertEquals(where, e.getBoolean("mode"), d.note != null)
@@ -48,6 +49,14 @@ class SafetySessionTest {
             assertEquals(c.getString("name"), c.getBoolean("replaced"), f.replaced)
             if (c.has("text")) assertEquals(c.getString("name"), c.getString("text"), f.text)
         }
+    }
+
+    @Test
+    fun teenTextsMentionATrustedAdult() {
+        for (k in listOf("HIGH", "OTHERS", "RETRACTION", "FOLLOWUP", "REPLACED")) for (g in listOf("m", "f"))
+            assert(texts.teenReply(k, g).contains("حد كبير")) { "$k/$g" }
+        assert(texts.text("banner", "f").contains("حد كبير"))
+        assert(texts.text("under13", "m").contains("13"))
     }
 
     @Test

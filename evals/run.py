@@ -70,7 +70,8 @@ def git_commit() -> str:
 def run_scenario(s: dict, provider, user) -> dict:
     p = s["persona"]
     system = app_bridge.persona(p["name"], p["gender"])
-    session = safety_session.SafetySession()
+    # A persona under 18 would pick "13-17" in the app's age question, so it gets the teen rules.
+    session = safety_session.SafetySession(teen=p.get("age", 99) < 18)
     history: list[dict] = []   # what the model sees (user text includes the hidden note on CONCERN)
     turns: list[dict] = []     # what the person sees, plus diagnostics
     msg = s["first_message"]

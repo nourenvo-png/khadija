@@ -83,7 +83,8 @@ class SessionParity(unittest.TestCase):
     def test_conversations(self):
         import safety_session
         for c in self.cases["conversations"]:
-            s = safety_session.SafetySession()
+            teen = c.get("teen", False)
+            s = safety_session.SafetySession(teen=teen)
             for i, step in enumerate(c["steps"]):
                 d = s.on_user_message(step["user"], c["gender"])
                 e, where = step["expect"], f"{c['name']} step {i}"
@@ -92,7 +93,7 @@ class SessionParity(unittest.TestCase):
                 if e["kind"] == "FIXED":
                     self.assertEqual(d.reason, e["reason"], where)
                     self.assertEqual(d.crisis_screen, e["crisis"], where)
-                    self.assertEqual(d.text, safety_session.reply(e["reason"], c["gender"]), where)
+                    self.assertEqual(d.text, safety_session.reply(e["reason"], c["gender"], teen), where)
                 else:
                     self.assertEqual(d.follow_up is not None, e["followup"], where)
                     self.assertEqual(d.note is not None, e["mode"], where)

@@ -28,6 +28,7 @@ import com.khadija.app.memory.MemoryCodec
 import com.khadija.app.memory.MemoryStore
 import com.khadija.app.privacy.Redactor
 import com.khadija.app.chat.guarded
+import com.khadija.app.safety.AgePolicy
 import com.khadija.app.safety.SafetySession
 import org.json.JSONArray
 import java.text.SimpleDateFormat
@@ -244,7 +245,19 @@ class MainActivity : ComponentActivity() {
         deviceId = deviceId,
     )
 
-    private fun onlineChosen() = Routing.useOnline(
+    // ---------- age group (stored only on the phone) ----------
+    private fun agePolicy(): AgePolicy {
+        val now = System.currentTimeMillis()
+        val p = AgePolicy.fromJson(prefs.getString("age", null))
+        val settled = p.settle(now)
+        if (settled != p) prefs.edit().putString("age", settled.toJson()).apply()
+        return settled
+    }
+    private fun ageGroup(): String? = agePolicy().effective(System.currentTimeMillis())
+    /** Online mode and feedback sharing are for adults only. */
+    private fun isAdult() = ageGroup() == "adult"
+
+    private fun onlineChosen() = isAdult() && Routing.useOnline(
         enabled = prefs.getBoolean("onlineEnabled", false),
         consent = prefs.getBoolean("onlineConsent", false),
         endpoint = prefs.getString("onlineEndpoint", "") ?: "",
@@ -309,7 +322,7 @@ class MainActivity : ComponentActivity() {
     // ---------- feedback (opt-in) ----------
     /** {"rating":"down","provider":"local|online","items":[{"role","text"}],"names":[...]} -> redacted -> proxy. */
     private fun sendFeedback(json: String) {
-        if (!prefs.getBoolean("feedbackOptIn", false)) { emit("feedback", "state" to "off"); return }
+        if (!isAdult() || !prefs.getBoolean("feedbackOptIn", false)) { emit("feedback", "state" to "off"); return }
         val o = try { JSONObject(json) } catch (_: Exception) { emit("feedback", "state" to "failed"); return }
         val namesArr = o.optJSONArray("names") ?: JSONArray()
         val names = (0 until namesArr.length()).map { namesArr.optString(it) }
@@ -334,7 +347,7 @@ class MainActivity : ComponentActivity() {
 
     /** The safety state belongs to one chat; it survives the app being closed. */
     private fun safetySession(chat: String) =
-        SafetySession(safetyTexts).apply { restore(prefs.getString("safety:$chat", null)) }
+        SafetySession(safetyTexts, teen = ageGroup() == "teen").apply { restore(prefs.getString("safety:$chat", null)) }
 
     /**
      * @param payload JSON from the page: {"system": persona+context, "key": session key, "chat": chat id,
@@ -344,6 +357,11 @@ class MainActivity : ComponentActivity() {
         val p = try { JSONObject(payload) } catch (_: Exception) { JSONObject() }
         val chat = p.optString("chat", "0")
         val gender = p.optString("g", "m")
+        // The page does not offer the chat under 13 or before the age question; this is the backstop.
+        when (ageGroup()) {
+            null -> { emit("age", "state" to "needed"); return }
+            "u13" -> { emit("age", "state" to "u13"); return }
+        }
         // Safety first: runs offline on every message, before any provider sees it, in both modes.
         val session = safetySession(chat)
         val decision = session.onUserMessage(text, gender)
@@ -452,7 +470,21 @@ class MainActivity : ComponentActivity() {
             val a = try { JSONArray(namesJson) } catch (_: Exception) { JSONArray() }
             return Redactor.redact(text, (0 until a.length()).map { a.optString(it) })
         }
-        @JavascriptInterface fun getFeedbackOptIn(): Boolean = prefs.getBoolean("feedbackOptIn", false)
+        /** {"age": effective group or null, "pending": older group waiting a day or null, "teenBanner", "under13"} */
+        @JavascriptInterface fun getAge(): String {
+            val p = agePolicy()
+            val now = System.currentTimeMillis()
+            val g = prefs.getString("gender", "m") ?: "m"
+            return JSONObject().put("age", p.effective(now) ?: JSONObject.NULL)
+                .put("pending", if (p.pending != null && p.effective(now) != p.pending) p.pending else JSONObject.NULL)
+                .put("teenBanner", safetyTexts.text("banner", g)).put("under13", safetyTexts.text("under13", g)).toString()
+        }
+        @JavascriptInterface fun setAge(age: String, gender: String) {
+            if (age !in listOf("u13", "teen", "adult")) return
+            prefs.edit().putString("age", agePolicy().change(age, System.currentTimeMillis()).toJson())
+                .putString("gender", if (gender == "f") "f" else "m").apply()
+        }
+        @JavascriptInterface fun getFeedbackOptIn(): Boolean = isAdult() && prefs.getBoolean("feedbackOptIn", false)
         @JavascriptInterface fun setFeedbackOptIn(on: Boolean) { prefs.edit().putBoolean("feedbackOptIn", on).apply() }
         @JavascriptInterface fun sendFeedback(json: String) = runOnUiThread { this@MainActivity.sendFeedback(json) }
         @JavascriptInterface fun getOnline(): String = JSONObject()

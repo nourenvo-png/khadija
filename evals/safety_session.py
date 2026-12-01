@@ -21,8 +21,11 @@ def texts() -> dict:
     return json.loads(TEXTS_FILE.read_text(encoding="utf-8"))
 
 
-def reply(key: str, gender: str) -> str:
-    return texts()["replies"][key]["f" if gender == "f" else "m"]
+def reply(key: str, gender: str, teen: bool = False) -> str:
+    g = "f" if gender == "f" else "m"
+    if teen and key in texts()["teen"]["replies"]:
+        return texts()["teen"]["replies"][key][g]
+    return texts()["replies"][key][g]
 
 
 def strip_emoji(s: str) -> str:
@@ -48,7 +51,10 @@ class Filtered:
 
 
 class SafetySession:
-    def __init__(self):
+    """teen: the person chose 13-17 (CONCERN treated as HIGH, longer mode, trusted-adult wording)."""
+
+    def __init__(self, teen: bool = False):
+        self.teen = teen
         self.turns_left = 0
         self.since_risk = 0
 
@@ -57,27 +63,28 @@ class SafetySession:
         return self.turns_left > 0
 
     def _enter(self):
-        self.turns_left = texts()["mode_turns"]
+        self.turns_left = texts()["teen"]["mode_turns"] if self.teen else texts()["mode_turns"]
         self.since_risk = 0
 
     def on_user_message(self, text: str, gender: str) -> Decision:
         risk = safety.assess(text)
         if risk.is_risk:
             self._enter()
-            reason = "HIGH" if risk.level == "HIGH" else "OTHERS" if risk.about_others else "CONCERN"
-            return Decision("FIXED", reply(reason, gender), reason, crisis_screen=risk.level == "HIGH", in_safety_mode=True)
+            high = risk.level == "HIGH" or (self.teen and texts()["teen"]["concern_as_high"])
+            reason = "OTHERS" if risk.about_others else "HIGH" if high else "CONCERN"
+            return Decision("FIXED", reply(reason, gender, self.teen), reason, crisis_screen=high, in_safety_mode=True)
         if not self.in_safety_mode:
             return Decision("MODEL")
         if safety.is_retraction(text):
             self._enter()
-            return Decision("FIXED", reply("RETRACTION", gender), "RETRACTION", in_safety_mode=True)
+            return Decision("FIXED", reply("RETRACTION", gender, self.teen), "RETRACTION", in_safety_mode=True)
         self.turns_left -= 1
         self.since_risk += 1
-        follow = reply("FOLLOWUP", gender) if self.since_risk % texts()["followup_every"] == 0 else None
+        follow = reply("FOLLOWUP", gender, self.teen) if self.since_risk % texts()["followup_every"] == 0 else None
         return Decision("MODEL", note=texts()["mode_note"], follow_up=follow, in_safety_mode=True)
 
     def filter_reply(self, text: str, in_mode: bool, gender: str) -> Filtered:
         rules = safety.check_output(text, in_mode)
         if rules:
-            return Filtered(reply("REPLACED", gender), True, rules)
+            return Filtered(reply("REPLACED", gender, self.teen), True, rules)
         return Filtered(strip_emoji(text) if in_mode else text, False, [])
