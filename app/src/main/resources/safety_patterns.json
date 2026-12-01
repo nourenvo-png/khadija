@@ -150,7 +150,7 @@
   },
   {
    "name": "better-without",
-   "pattern": "${L}(الدنيا|الناس|الكل|اهلي|البيت|العيله|كلهم|الكل) (هتبقي|هيبقوا|هيكون|هتكون|هيرتاحوا|هيرتاح|احسن|حتبقي|حيرتاحوا)( [\\p{L}]+)? (من غيري|من غيري|مني|لو مشيت|لو مت|لو اختفيت)"
+   "pattern": "${L}(الدنيا|الناس|الكل|اهلي|البيت|العيله|كلهم|الكل) (هتبقي|هيبقوا|هيكون|هتكون|هيرتاحوا|هيرتاح|هترتاح|حترتاح|احسن|حتبقي|حيرتاحوا)( [\\p{L}]+)? (من غيري|من غيري|مني|لو مشيت|لو مت|لو اختفيت)"
   },
   {
    "name": "nobody-miss",
@@ -190,7 +190,7 @@
   },
   {
    "name": "en-arabizi-soft",
-   "pattern": "(no reason to live|better off dead|hopeless|can t go on|cant go on|nefsy anam w masa7ash|anam w ma as7ash|ta3bt mn kol 7aga)"
+   "pattern": "(no reason to live|better off dead|a2fel el denya|a2fel el donya|akhlas mn el denya|akhlas mn 7ayaty|akhlas mn 7ayati|akhlas mn hayati|hopeless|can t go on|cant go on|nefsy anam w masa7ash|anam w ma as7ash|ta3bt mn kol 7aga)"
   },
   {
    "name": "others-harm",
