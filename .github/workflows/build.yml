@@ -51,6 +51,7 @@ jobs:
         run: |
           pip install -r evals/requirements.txt
           python -m unittest evals/test_evals.py -v
+          python -m unittest scripts/finetune/test_build_dataset.py -v
 
       - name: Unit tests (safety filter, online provider)
         run: ./gradlew :app:testReleaseUnitTest --no-daemon
