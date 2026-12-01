@@ -1,3 +1,3 @@
 # Used before the work is merged into main, where the weekly schedule takes over.
-request: rerun after the simulator token-budget fix
+request: rerun with model fall-through and error details
 date: 2026-12-01

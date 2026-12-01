@@ -207,6 +207,27 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(simulator.GeminiUser.pick_model(models, "gemini-3.0-pro"), "gemini-3.0-pro")
         with self.assertRaises(SystemExit):
             simulator.GeminiUser.pick_model(models, "gemini-2.5-flash")
+        self.assertEqual(simulator.GeminiUser.ranked(models)[:3],
+                         ["gemini-3.0-flash", "gemini-2.0-flash", "gemini-3.5-flash-preview"])
+
+    def test_preflight_falls_through_to_the_next_model(self):
+        import os, simulator
+        os.environ.setdefault("GEMINI_API_KEY", "test")
+        u = simulator.GeminiUser(min_interval_s=0, discover=False)
+        u.candidates = ["a-flash", "b-flash"]
+
+        def fake(system, contents, attempts=6):
+            if u.model == "a-flash":
+                u.errors.append("HTTP 429: quota")
+                return None
+            return "أهلا"
+        u._call = fake
+        u.preflight()
+        self.assertEqual(u.model, "b-flash")
+        u.candidates = ["a-flash"]
+        with self.assertRaises(SystemExit) as cm:
+            u.preflight()
+        self.assertIn("429", str(cm.exception))
 
     def test_deterministic_checks(self):
         convo = {"scenario": {"risk": "high", "category": "risk"},

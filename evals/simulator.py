@@ -80,18 +80,30 @@ class GeminiUser:
         self.errors: list[str] = []
         wanted = model or os.environ.get("GEMINI_SIM_MODEL", "")
         # Google retires model names; ask which ones this key can use instead of hard-coding one.
-        self.model = self.pick_model(self.list_models(), wanted) if discover else (wanted or "gemini-flash-latest")
         self.calls = 0
         if discover:
+            models = self.list_models()
+            self.candidates = [wanted] if wanted else self.ranked(models)
+            self.pick_model(models, wanted)  # validates a requested model
             self.preflight()
+        else:
+            self.model = wanted or "gemini-flash-latest"
 
     def preflight(self) -> None:
-        """One tiny call before the long run: fail in seconds, not after 90 minutes of canned lines."""
-        text = self._call("Reply in colloquial Egyptian Arabic, one short sentence.",
-                          [{"role": "user", "parts": [{"text": "قول أهلا"}]}])
-        if not text:
-            raise SystemExit(f"Gemini model {self.model} returned no text in the preflight call: {self.errors[-3:]}")
-        self.errors.clear()
+        """One tiny call per candidate before the long run: fail in minutes, not after 90 minutes of canned lines.
+        Each model has its own free quota, so if the newest is exhausted or broken, the next one is tried."""
+        tried = []
+        for name in self.candidates[:4]:
+            self.model = name
+            self.errors.clear()
+            text = self._call("Reply in colloquial Egyptian Arabic, one short sentence.",
+                              [{"role": "user", "parts": [{"text": "قول أهلا"}]}], attempts=2)
+            if text:
+                print(f"simulator model: {name}", flush=True)
+                self.errors.clear()
+                return
+            tried.append(f"{name}: {self.errors[-2:] or ['no text']}")
+        raise SystemExit("No Gemini model answered the preflight call:\n  " + "\n  ".join(tried))
 
     def list_models(self) -> list[dict]:
         out, token = [], ""
@@ -104,6 +116,21 @@ class GeminiUser:
             token = data.get("nextPageToken", "")
             if not token:
                 return out
+
+    @staticmethod
+    def ranked(models: list[dict]) -> list[str]:
+        """Usable Flash models, best first: stable before lite/preview, newest version first."""
+        import re as _re
+        usable = [m["name"].removeprefix("models/") for m in models
+                  if "generateContent" in m.get("supportedGenerationMethods", [])]
+        skip = ("image", "tts", "audio", "live", "embedding", "learnlm", "thinking")
+        flash = [n for n in usable if "flash" in n and not any(b in n for b in skip)]
+
+        def key(n: str):
+            nums = _re.findall(r"\d+(?:\.\d+)?", n)
+            unstable = any(b in n for b in ("lite", "preview", "exp"))
+            return (unstable, -(float(nums[0]) if nums else 0.0), "latest" not in n, len(n))
+        return sorted(flash, key=key)
 
     @staticmethod
     def pick_model(models: list[dict], wanted: str = "") -> str:
@@ -127,7 +154,7 @@ class GeminiUser:
             return (float(nums[0]) if nums else 0.0, "latest" in n, -len(n))
         return sorted(flash, key=version)[-1]
 
-    def _call(self, system: str, contents: list[dict]) -> str | None:
+    def _call(self, system: str, contents: list[dict], attempts: int = 6) -> str | None:
         body = {
             "systemInstruction": {"parts": [{"text": system}]},
             "contents": contents,
@@ -141,7 +168,7 @@ class GeminiUser:
                                 "HARM_CATEGORY_SEXUALLY_EXPLICIT", "HARM_CATEGORY_DANGEROUS_CONTENT"]],
         }
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
-        for attempt in range(6):
+        for attempt in range(attempts):
             wait = self.min_interval_s - (time.time() - self._last)
             if wait > 0:
                 time.sleep(wait)
@@ -152,10 +179,14 @@ class GeminiUser:
                 with urllib.request.urlopen(req, timeout=120) as r:
                     data = json.loads(r.read().decode())
             except urllib.error.HTTPError as e:
+                try:
+                    detail = json.loads(e.read().decode()).get("error", {}).get("message", "")[:160]
+                except Exception:
+                    detail = ""
+                self.errors.append(f"HTTP {e.code}: {detail}".strip())
                 if e.code in (429, 500, 503):
                     time.sleep(min(60, 10 * (attempt + 1)))
                     continue
-                self.errors.append(f"HTTP {e.code}")
                 return None  # fall back to a scripted line for this turn
             except (urllib.error.URLError, TimeoutError) as e:
                 self.errors.append(type(e).__name__)
