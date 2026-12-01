@@ -1,3 +1,3 @@
-# Used before the work is merged into main, where the weekly schedule takes over.
-request: round 2, after P0 (eval system fixes)
+# Eval of the app as it was after p0 (round 2), with the current eval system.
+request: round 2, app after p0
 date: 2026-12-01

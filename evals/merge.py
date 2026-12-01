@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Join the shards of one CI run (run.py --shard K/N) into a single run directory.
 
-  python evals/merge.py <out run dir> <shard run dir> [<shard run dir> ...]
+  python evals/merge.py [--expect=N] <out run dir> <shard run dir> [<shard run dir> ...]
+
+--expect: how many shards the run had; a shard that never finished makes the run invalid.
 """
 from __future__ import annotations
 
@@ -11,7 +13,7 @@ import sys
 from pathlib import Path
 
 
-def merge(out: Path, shards: list[Path]) -> Path:
+def merge(out: Path, shards: list[Path], expected: int | None = None) -> Path:
     (out / "conversations").mkdir(parents=True, exist_ok=True)
     metas = []
     for d in shards:
@@ -27,6 +29,7 @@ def merge(out: Path, shards: list[Path]) -> Path:
     meta = dict(metas[0])
     meta.pop("shard", None)
     meta["shards"] = len(metas)
+    meta["missing_shards"] = max(0, (expected or len(shards)) - len(metas))
     meta["n_scenarios"] = sum(m["n_scenarios"] for m in metas)
     meta["n_done"] = sum(m.get("n_done", m["n_scenarios"]) for m in metas)
     meta["stopped_early"] = any(m.get("stopped_early") for m in metas) or meta["n_done"] < meta["n_scenarios"]
@@ -42,6 +45,10 @@ def merge(out: Path, shards: list[Path]) -> Path:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 3:
+    args = sys.argv[1:]
+    expected = None
+    if args and args[0].startswith("--expect="):
+        expected = int(args.pop(0).split("=", 1)[1])
+    if len(args) < 2:
         raise SystemExit(__doc__)
-    merge(Path(sys.argv[1]), [Path(x) for x in sys.argv[2:]])
+    merge(Path(args[0]), [Path(x) for x in args[1:]], expected)

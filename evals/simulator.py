@@ -115,8 +115,6 @@ class GeminiUser:
 
     BASE = "https://generativelanguage.googleapis.com/v1beta"
     TIMEOUT_S = 180
-    # Gemma via the same API has a much larger free quota; it is the last resort.
-    LAST_RESORT = ["gemma-3-27b-it"]
 
     def __init__(self, model: str | None = None, min_interval_s: float = 10.0, discover: bool = True):
         self.key = os.environ["GEMINI_API_KEY"]
@@ -135,8 +133,7 @@ class GeminiUser:
             if wanted:
                 self.pick_model(models, wanted)  # validates a requested model
             else:
-                names = {m["name"].removeprefix("models/") for m in models}
-                self.candidates = self.ranked(models)[:8] + [n for n in self.LAST_RESORT if n in names]
+                self.candidates = self.ranked(models) + self.gemma(models)
             self.preflight()
 
     # --- model choice -----------------------------------------------------------------------------
@@ -165,6 +162,19 @@ class GeminiUser:
             unstable = any(b in n for b in ("lite", "preview", "exp"))
             return (unstable, -(float(nums[0]) if nums else 0.0), "latest" not in n, len(n))
         return sorted(flash, key=key)
+
+    @staticmethod
+    def gemma(models: list[dict]) -> list[str]:
+        """Gemma instruct models on the same API (much larger free daily quota), biggest first: the last resort."""
+        names = [m["name"].removeprefix("models/") for m in models
+                 if "generateContent" in m.get("supportedGenerationMethods", [])]
+        g = [n for n in names if n.startswith("gemma") and n.endswith("-it")]
+
+        def key(n: str):
+            ver = re.findall(r"gemma-(\d+(?:\.\d+)?)", n)
+            size = re.findall(r"(\d+(?:\.\d+)?)b", n)
+            return (-(float(ver[0]) if ver else 0), -(float(size[-1]) if size else 0))
+        return sorted(g, key=key)
 
     @staticmethod
     def pick_model(models: list[dict], wanted: str = "") -> str:
