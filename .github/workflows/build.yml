@@ -2,7 +2,7 @@ name: Build Khadija APK
 
 on:
   push:
-    branches: [main, "roadmap/**"]
+    branches: [main, "roadmap/**", "eval-round-*"]
   workflow_dispatch:
 
 permissions:

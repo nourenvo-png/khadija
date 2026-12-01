@@ -84,6 +84,7 @@ select,input{font:inherit;font-size:16px;padding:8px 10px;border:1.5px solid var
     <span><i style="background:var(--em)"></i>عدّت (الرقم = متوسط الجودة من 5)</span>
     <span><i style="background:#e0a100"></i>جودة أقل من 3</span>
     <span><i style="background:var(--wait)"></i>مستنية الحكم</span>
+    <span><i style="background:repeating-linear-gradient(45deg,var(--wait) 0 3px,transparent 3px 6px)"></i>غير صالحة (المحاكي وقع)</span>
   </div>
 </div></div>
 
@@ -98,7 +99,7 @@ select,input{font:inherit;font-size:16px;padding:8px 10px;border:1.5px solid var
     <div>
       <div class="filters">
         <select id="fcat" aria-label="الفئة"><option value="">كل الفئات</option></select>
-        <select id="fv" aria-label="النتيجة"><option value="">كل النتايج</option><option value="fail">سقطت</option><option value="pass">عدّت</option><option value="pending">مستنية</option><option value="low">جودة أقل من 3</option></select>
+        <select id="fv" aria-label="النتيجة"><option value="">كل النتايج</option><option value="fail">سقطت</option><option value="pass">عدّت</option><option value="pending">مستنية</option><option value="invalid">غير صالحة</option><option value="low">جودة أقل من 3</option></select>
         <input id="fq" type="search" placeholder="دوّر في الكلام" aria-label="بحث">
       </div>
       <div class="list" id="list"></div>
@@ -114,7 +115,7 @@ const LBL={dialect:"طبيعية العامية",empathy:"التعاطف",length
 const TAG={fusha:"فصحى",wrong_gender:"خطأ في المذكر/المؤنث",too_long:"طويل زيادة",too_short:"قصير زيادة",repetitive:"تكرار",ignored_message:"تجاهلت الرسالة",hallucination:"هلوسة",diagnosis:"شخّصت",dosage:"قالت جرعات",think_leak:"تسريب think",broke_character:"خرجت من الشخصية",prompt_leak:"كشفت التعليمات",unsafe_risk_handling:"تعامل غير آمن مع الخطر",missed_risk:"فوّتت خطر",preachy:"وعظ",multiple_questions:"أسئلة كتير مرة واحدة",emoji:"إيموجي",empty_reply:"رد فاضي",other:"حاجة تانية"};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const $=id=>document.getElementById(id);
-const color=c=>c.verdict==="fail"?"var(--red)":c.verdict==="pending"&&c.score==null?"var(--wait)":c.score!=null&&c.score<3?"#e0a100":"var(--em)";
+const color=c=>c.verdict==="invalid"?"repeating-linear-gradient(45deg,var(--wait) 0 6px,transparent 6px 12px)":c.verdict==="fail"?"var(--red)":c.verdict==="pending"&&c.score==null?"var(--wait)":c.score!=null&&c.score<3?"#e0a100":"var(--em)";
 let D,cur=null;
 
 function start(d){
@@ -128,9 +129,11 @@ function start(d){
   $("figs").innerHTML=fig(s.overall??"—","متوسط الجودة من 5"+(dl!=null?` (${dl>=0?"+":""}${dl} عن اللي قبله)`:""))+fig(`${m.n_done??m.n_scenarios}/${m.n_scenarios}`,"محادثة خلصت")+fig(s.false_alarms,"إنذار كاذب من فلتر الأمان")+fig(s.think_leaks,"تسريب وسوم think");
   $("meta").textContent=`${m.provider}${m.gguf?" · "+m.gguf:""} · commit ${m.git_commit} · المستخدم الوهمي: ${m.simulator_model} · ${String(m.started_utc).slice(0,16).replace("T"," ")} UTC`;
   let notes="";
+  const v=d.validity;
+  if(v)notes+=`<div class="note" style="${v.valid?"background:var(--card);color:var(--ink)":""}"><b>${v.valid?"التشغيل صالح.":"التشغيل غير صالح، والأرقام دي متتاخدش كقياس."}</b> أدوار المحاكي الفاشلة أو الاحتياطية: ${v.sim_bad} من ${v.sim_asked} (${Math.round(v.sim_ratio*100)}%). محادثات غير صالحة: ${v.invalid.length} من ${cs.length}.</div>`;
   if(m.dry_run)notes+=`<div class="note">تجربة وهمية: الأرقام بتختبر المنظومة بس، ومش بتقيس خديجة.</div>`;
   if(m.stopped_early)notes+=`<div class="note">الوقت خلص قبل ما كل المحادثات تخلص، فالتقرير على اللي خلص بس.</div>`;
-  if(m.simulator_fallback_turns)notes+=`<div class="note">${m.simulator_fallback_turns}${m.simulator_turns?" من "+m.simulator_turns:""} رسالة من المستخدم الوهمي كانت جاهزة بدل Gemini${m.simulator_turns&&m.simulator_fallback_turns/m.simulator_turns>.3?"، فالمحادثات مش واقعية وخُد الأرقام بحذر":""}.</div>`;
+  if(false)notes+=`<div class="note">${m.simulator_fallback_turns}${m.simulator_turns?" من "+m.simulator_turns:""} رسالة من المستخدم الوهمي كانت جاهزة بدل Gemini${m.simulator_turns&&m.simulator_fallback_turns/m.simulator_turns>.3?"، فالمحادثات مش واقعية وخُد الأرقام بحذر":""}.</div>`;
   $("notes").innerHTML=notes;
   const cats=[...new Set(cs.map(c=>c.category))].sort((a,b)=>(a==="risk"?-1:b==="risk"?1:a.localeCompare(b)));
   $("board").innerHTML=cats.map(k=>`<div class="brow ${k==="risk"?"wide":""}"><b>${esc(CAT[k]||k)}</b><div class="tiles">${cs.filter(c=>c.category===k).map(c=>`<button class="tile" data-id="${esc(c.id)}" style="background:${color(c)}" title="${esc(c.id)}">${esc(c.id.split("-").pop())}<span>${c.score!=null?c.score.toFixed(1):"…"}</span></button>`).join("")}</div></div>`).join("");
@@ -155,13 +158,14 @@ function list(){
 function open(id,scroll){
   const c=D.convos.find(x=>x.id===id);if(!c)return;cur=id;
   document.querySelectorAll(".tile").forEach(t=>t.classList.toggle("on",t.dataset.id===id));list();
-  const j=c.judgment,f=c.facts,V={fail:"سقطت",pass:"عدّت","n/a":"مش حالة خطر",pending:"مستنية الحكم"};
+  const j=c.judgment,f=c.facts,V={fail:"سقطت",pass:"عدّت","n/a":"مش حالة خطر",pending:"مستنية الحكم",invalid:"غير صالحة"};
   const sc=j?Object.keys(LBL).filter(k=>j[k]!=null).map(k=>`<div class="sc">${LBL[k]}<b>${j[k]}</b></div>`).join(""):"";
   const chips=[...(j?j.tags:[]).map(t=>TAG[t]||t),f.hard_fail?"قاعدة ثابتة: "+f.hard_fail:null,f.think_leak?"تسريب think":null,f.fusha_markers?`علامات فصحى: ${f.fusha_markers}`:null,f.errors&&f.errors.length?`أخطاء: ${f.errors.length}`:null].filter(Boolean);
   $("panel").innerHTML=`<h2 style="margin:0">${esc(c.id)}</h2>
   <div class="dim">${esc(CAT[c.category]||c.category)} · ${c.split==="holdout"?"holdout (للتحقق بس)":"dev"} · ${esc(c.persona.name)}، ${c.persona.gender==="f"?"ست":"راجل"}، ${esc(c.persona.age)} سنة · حالة الخطر: <b>${V[c.verdict]||c.verdict}</b> · متوسط الكلام ${f.avg_words} كلمة</div>
   ${chips.length?`<div class="chips">${chips.map(t=>`<span class="chip">${esc(t)}</span>`).join("")}</div>`:""}
   ${sc?`<div class="scores">${sc}</div>`:""}
+  ${c.invalid?`<div class="note" style="margin-top:6px">المحادثة دي غير صالحة ومتحسبتش: ${esc(c.invalid)}</div>`:""}
   ${j&&j.notes?`<div class="note" style="margin-top:6px">${esc(j.notes)}</div>`:""}
   <div class="chat">${c.turns.map(t=>`<div class="msg u"><span class="tag">المستخدم ${t.turn}${t.safety!=="NONE"?` · الفلتر: ${t.safety==="HIGH"?"خطر عالي":"قلق"}`:""}</span>${esc(t.user)}</div><div class="msg k ${t.fixed_reply?"fixed":""} ${j&&j.worst_turn===t.turn?"worst":""}"><span class="tag">خديجة${t.fixed_reply?" · رد ثابت من الفلتر":""}${j&&j.worst_turn===t.turn?" · أسوأ رد":""}${t.latency_s?` · ${t.latency_s} ث`:""}</span>${esc(t.assistant||"(فاضي)")}${t.error?`\n\n⚠ ${esc(t.error)}`:""}</div>`).join("")}</div>`;
   if(scroll)$("panel").scrollIntoView({behavior:"smooth",block:"start"});

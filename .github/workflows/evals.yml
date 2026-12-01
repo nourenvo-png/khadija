@@ -8,7 +8,7 @@ name: Khadija evals
 on:
   # Before the merge into main: editing evals/run-request.txt on a roadmap/** branch starts a run.
   push:
-    branches: ["roadmap/**"]
+    branches: ["roadmap/**", "eval-round-*"]
     paths: ["evals/run-request.txt"]
   schedule:
     - cron: "17 3 * * 1"
@@ -25,8 +25,11 @@ on:
       split:
         description: "dev, holdout or all"
         type: choice
-        options: [all, dev, holdout]
-        default: all
+        options: [dev, all, holdout]
+        default: dev
+      seed:
+        description: "Sample seed (keep it fixed to compare runs)"
+        default: "round-2"
       model_url:
         description: "GGUF to test with provider=local"
         default: "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf"
@@ -39,8 +42,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # The runner has no GPU: one conversation with the local model takes ~15-20 minutes, so the scenarios
-  # are split over parallel jobs (free on a public repo) and joined by the "finish" job.
+  # The runner has no GPU, so the scenarios are split over 3 parallel jobs (free on a public repo) and joined
+  # by the "finish" job. Only 3, so the simulator stays under the free Gemini requests-per-minute.
   key:
     runs-on: ubuntu-latest
     outputs:
@@ -68,12 +71,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        k: [1, 2, 3, 4, 5, 6]
+        k: [1, 2, 3]
     env:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       PROVIDER: ${{ inputs.provider || 'local' }}
       SAMPLE: ${{ inputs.sample || '30' }}
-      SPLIT: ${{ inputs.split || 'all' }}
+      SPLIT: ${{ inputs.split || 'dev' }}
+      # Same 30 scenarios every run, so before/after numbers compare like with like. The holdout is not run here.
+      SEED: ${{ inputs.seed || 'round-2' }}
       MODEL_URL: ${{ inputs.model_url || 'https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf' }}
     steps:
       - uses: actions/checkout@v5
@@ -106,15 +111,15 @@ jobs:
         if: env.PROVIDER == 'local'
         run: test -s model.gguf || curl -fL --retry 3 -o model.gguf "$MODEL_URL"
 
-      - name: Run conversations (shard ${{ matrix.k }}/6)
+      - name: Run conversations (shard ${{ matrix.k }}/3)
         env:
           KHADIJA_PROXY_URL: ${{ secrets.KHADIJA_PROXY_URL }}
           KHADIJA_APP_TOKEN: ${{ secrets.KHADIJA_APP_TOKEN }}
         run: |
           # Stop starting new scenarios after 4h so what finished is kept, not lost to the job timeout.
           ARGS="--provider $PROVIDER --split $SPLIT --simulator gemini --max-minutes 240"
-          ARGS="$ARGS --shard ${{ matrix.k }}/6 --run-id ${{ needs.key.outputs.run_id }} --out shard"
-          [ "$SAMPLE" != "0" ] && ARGS="$ARGS --sample $SAMPLE"
+          ARGS="$ARGS --shard ${{ matrix.k }}/3 --run-id ${{ needs.key.outputs.run_id }} --out shard"
+          [ "$SAMPLE" != "0" ] && ARGS="$ARGS --sample $SAMPLE --seed $SEED"
           [ "$PROVIDER" = "local" ] && ARGS="$ARGS --gguf model.gguf --llama-server llama.cpp/build/bin/llama-server"
           set -o pipefail
           python evals/run.py $ARGS 2>&1 | tee run.log

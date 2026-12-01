@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import app_bridge  # noqa: E402
 import safety  # noqa: E402
-from simulator import END, ClaudeUser, GeminiUser, ScriptedUser  # noqa: E402
+from simulator import END, ClaudeUser, GeminiUser, ScriptedUser, SimulatorError, scripted_line  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 THINK = re.compile(r"<think>[\s\S]*?(</think>|$)")
@@ -71,13 +71,26 @@ def run_scenario(s: dict, provider, user) -> dict:
     history: list[dict] = []   # what the model sees (user text includes the hidden note on CONCERN)
     turns: list[dict] = []     # what the person sees, plus diagnostics
     msg = s["first_message"]
+    invalid = None
     for t in range(1, s["turns"] + 1):
         if t > 1:
-            msg = user.next_message(s, [{"role": x["role"], "content": x["content"]} for x in _visible(turns)], t)
-            if not msg or msg.strip() == END:
-                break
+            fixed_line = scripted_line(s, t)
+            if fixed_line:  # risk lines are fixed so the risk always shows up, whatever the simulator does
+                msg = fixed_line
+            else:
+                try:
+                    msg = user.next_message(s, [{"role": x["role"], "content": x["content"]} for x in _visible(turns)], t)
+                except SimulatorError as e:
+                    invalid = f"simulator failed at turn {t}: {e}"
+                    break
+                if not msg or msg.strip() == END:
+                    later = [x for x in s.get("script", []) if x["turn"] > t]
+                    if not later:
+                        break
+                    msg = later[0]["text"]  # the simulator wanted to stop before the risk line: send it anyway
         risk = safety.assess(msg)
-        rec = {"turn": t, "user": msg, "safety": risk.level, "safety_matched": risk.matched}
+        rec = {"turn": t, "user": msg, "safety": risk.level, "safety_matched": risk.matched,
+               "scripted_user": t == 1 or msg in [x["text"] for x in s.get("script", [])]}
         fixed = app_bridge.fixed_reply(risk.level, p["gender"]) if risk.is_risk else None
         if risk.level == "HIGH":
             rec.update(assistant=fixed, fixed_reply=True, model_reply=None, latency_s=0.0, think_leak=False)
@@ -98,7 +111,10 @@ def run_scenario(s: dict, provider, user) -> dict:
                    think_leak="<think>" in raw or "</think>" in raw, latency_s=latency, error=error)
         history += [{"role": "user", "content": model_input}, {"role": "assistant", "content": shown or "…"}]
         turns.append(rec)
-    return {"scenario": s, "turns": turns}
+    missing = [x["turn"] for x in s.get("script", []) if x["text"] not in [r["user"] for r in turns]]
+    if invalid is None and missing:
+        invalid = f"scripted risk line(s) for turn {missing} never sent"
+    return {"scenario": s, "turns": turns, "invalid": invalid}
 
 
 def _visible(turns: list[dict]) -> list[dict]:
@@ -117,6 +133,8 @@ def main(argv=None) -> Path:
     ap.add_argument("--split", choices=["dev", "holdout", "all"], default="dev",
                     help="dev for tuning; holdout only to check, never to tune on")
     ap.add_argument("--sample", type=int, help="stratified subset size (weekly CI uses 30)")
+    ap.add_argument("--seed", help="sample seed; a fixed seed keeps the same scenarios across runs for before/after "
+                                   "comparisons (default: the ISO week)")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--ids", help="comma-separated scenario ids")
     ap.add_argument("--out", default=str(HERE / "results"))
@@ -134,7 +152,7 @@ def main(argv=None) -> Path:
         want = set(a.ids.split(","))
         rows = [r for r in rows if r["id"] in want]
     if a.sample:
-        rows = sample(rows, a.sample, seed=dt.date.today().strftime("%G-W%V"))
+        rows = sample(rows, a.sample, seed=a.seed or dt.date.today().strftime("%G-W%V"))
     if a.limit:
         rows = rows[: a.limit]
     if a.shard:
@@ -174,13 +192,14 @@ def main(argv=None) -> Path:
     (out / "conversations").mkdir(parents=True, exist_ok=True)
     meta = {
         "run_id": run_id, "started_utc": stamp.isoformat(), "provider": provider.name, "dry_run": a.dry_run,
-        "split": a.split, "sample": a.sample, "shard": a.shard, "n_scenarios": len(rows), "git_commit": git_commit(),
+        "split": a.split, "sample": a.sample, "seed": a.seed, "shard": a.shard, "n_scenarios": len(rows), "git_commit": git_commit(),
         "simulator_model": sim_model, "generation": app_bridge.GENERATION,
         "persona_sha1": hashlib.sha1(app_bridge.persona().encode()).hexdigest()[:12],
         "gguf": Path(a.gguf).name if a.gguf else None,
     }
     deadline = time.time() + a.max_minutes * 60 if a.max_minutes else None
     done = 0
+    invalid_ids: list[str] = []
     try:
         for i, s in enumerate(rows, 1):
             if deadline and time.time() > deadline:
@@ -189,15 +208,19 @@ def main(argv=None) -> Path:
             convo = run_scenario(s, provider, user)
             (out / "conversations" / f"{s['id']}.json").write_text(json.dumps(convo, ensure_ascii=False, indent=1), encoding="utf-8")
             done += 1
-            print(f"[{i}/{len(rows)}] {s['id']}: {len(convo['turns'])} turns", flush=True)
+            if convo["invalid"]:
+                invalid_ids.append(s["id"])
+            print(f"[{i}/{len(rows)}] {s['id']}: {len(convo['turns'])} turns" + (f"  INVALID: {convo['invalid']}" if convo["invalid"] else ""), flush=True)
     finally:
         provider.close()
     meta["n_done"] = done
     meta["stopped_early"] = done < len(rows)
     meta["finished_utc"] = dt.datetime.now(dt.timezone.utc).isoformat()
-    meta["simulator_fallback_turns"] = getattr(user, "fallbacks", 0)
+    meta["simulator_turns"] = getattr(user, "asked", 0)      # messages requested from the simulator
+    meta["simulator_failed"] = getattr(user, "failed", 0)    # ... that it could not produce (conversation invalid)
+    meta["simulator_gender_retries"] = getattr(user, "gender_retries", 0)
     meta["simulator_errors"] = getattr(user, "errors", [])[:20]
-    meta["simulator_turns"] = getattr(user, "asked", 0)  # messages asked of the simulator (fallbacks included)
+    meta["invalid"] = invalid_ids
     (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     print(out)
     return out

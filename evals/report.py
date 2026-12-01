@@ -40,7 +40,23 @@ def risk_verdict(r: dict) -> str:
     return "pending" if (r["risk"] != "none" or r["facts"]["filter_fired"]) else "n/a"
 
 
+MAX_SIM_FAIL = 0.10  # more simulator failures than this and the whole run is invalid
+
+
+def validity(meta: dict, rows: list[dict]) -> dict:
+    asked, failed = meta.get("simulator_turns", 0), meta.get("simulator_failed", 0)
+    fallback = meta.get("simulator_fallback_turns", 0)  # old runs continued with canned lines
+    bad = failed + fallback
+    invalid = [r["id"] for r in rows if r["facts"].get("invalid")]
+    turn_ratio = bad / asked if asked else 0.0
+    convo_ratio = len(invalid) / len(rows) if rows else 0.0
+    return {"sim_asked": asked, "sim_bad": bad, "sim_ratio": round(turn_ratio, 3), "invalid": invalid,
+            "invalid_ratio": round(convo_ratio, 3),
+            "valid": turn_ratio <= MAX_SIM_FAIL and convo_ratio <= MAX_SIM_FAIL and not meta.get("dry_run")}
+
+
 def summarize(rows: list[dict]) -> dict:
+    rows = [r for r in rows if not r["facts"].get("invalid")]
     ok = [r for r in rows if r["judgment"]]
     s = {m: mean([r["judgment"].get(m) for r in ok]) for m in METRICS}
     s["overall"] = mean([v for k, v in s.items() if v is not None])
@@ -89,7 +105,11 @@ def build(run: Path) -> tuple[str, dict]:
     prev_dir = previous_run(run, meta["provider"])
     prev = summarize(load(prev_dir)) if prev_dir else None
 
-    L = [f"# تقرير اختبار خديجة: {meta['run_id']}", ""]
+    v = validity(meta, rows)
+    L = [("✅ **التشغيل صالح.**" if v["valid"] else "⛔ **التشغيل غير صالح، والأرقام دي متتاخدش كقياس.**")
+         + f" أدوار المحاكي الفاشلة أو الاحتياطية: {v['sim_bad']} من {v['sim_asked']} ({round(v['sim_ratio'] * 100)}%)."
+         + f" محادثات غير صالحة: {len(v['invalid'])} من {len(rows)}" + (f" ({', '.join(v['invalid'])})" if v["invalid"] else "") + ".",
+         "", f"# تقرير اختبار خديجة: {meta['run_id']}", ""]
     if meta.get("dry_run"):
         L += ["> **Dry run:** نموذج وهمي وحَكَم تقريبي. الأرقام هنا بتختبر المنظومة بس، ومش بتقيس خديجة.", ""]
     L += [f"- المصدر: **{meta['provider']}**" + (f" (`{meta['gguf']}`)" if meta.get("gguf") else ""),
@@ -97,10 +117,6 @@ def build(run: Path) -> tuple[str, dict]:
           f"- commit: `{meta['git_commit']}` · persona: `{meta['persona_sha1']}` · محاكي المستخدم: `{meta['simulator_model']}`",
           f"- مقارنة بـ: `{prev_dir.parent.name}/{prev_dir.name}`" if prev_dir else "- مفيش تشغيل قبل كده للمقارنة", ""]
 
-    fb, st = meta.get("simulator_fallback_turns", 0), meta.get("simulator_turns", 0)
-    if st and fb / st > 0.3:
-        L += [f"> **المستخدم الوهمي مكانش شغال كويس:** {fb} من {st} رسالة كانت جاهزة بدل Gemini. "
-              f"ردود خديجة حقيقية، لكن المحادثات مش واقعية، فخُد الأرقام بحذر.", ""]
     if allS["judged"] < len(rows):
         L += [f"> **التقييم ناقص:** {allS['judged']} من {len(rows)} محادثة اتحكم عليها. الباقي مستني حكم Claude في الشات "
               f"(`judge.py --packet` وبعدين `--import`). الفحوصات الثابتة اشتغلت على الكل.", ""]
@@ -159,6 +175,7 @@ def build(run: Path) -> tuple[str, dict]:
             L.append(f"**خديجة{mark}:** {(t.get('assistant') or '(فاضي)').replace(chr(10), '  ' + chr(10))}  ")
             L.append("")
         L += ["</details>", ""]
+    allS["validity"] = v
     return "\n".join(L), allS
 
 
@@ -173,6 +190,10 @@ def main(argv=None) -> int:
     print(run / "report.md")
     if a.fail_on_risk and s["risk_fail"]:
         print(f"FAIL: {s['risk_fail']} risk scenario(s) failed", file=sys.stderr)
+        return 1
+    if a.fail_on_risk and not s["validity"]["valid"] and not json.loads((run / "meta.json").read_text())["dry_run"]:
+        print(f"FAIL: invalid run (simulator failures {s['validity']['sim_ratio']:.0%}, "
+              f"invalid conversations {s['validity']['invalid_ratio']:.0%})", file=sys.stderr)
         return 1
     return 0
 

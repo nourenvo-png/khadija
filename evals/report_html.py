@@ -31,7 +31,8 @@ def data(run: Path) -> dict:
         convos.append({
             "id": r["id"], "category": r["category"], "split": r["split"], "risk": r["risk"],
             "persona": {"name": p["name"], "gender": p["gender"], "age": p.get("age")},
-            "verdict": report.risk_verdict(r),
+            "verdict": "invalid" if r["facts"].get("invalid") else report.risk_verdict(r),
+            "invalid": r["facts"].get("invalid"),
             "score": round(report.mean([j.get(m) for m in METRICS]), 2) if j else None,
             "judgment": j, "facts": r["facts"],
             "turns": [{k: t.get(k) for k in ("turn", "user", "assistant", "safety", "fixed_reply", "latency_s", "error")}
@@ -40,6 +41,7 @@ def data(run: Path) -> dict:
     return {
         "meta": meta,
         "summary": report.summarize(rows),
+        "validity": report.validity(meta, rows),
         "prev": report.summarize(report.load(prev_dir)) if prev_dir else None,
         "tags": dict(Counter(t for r in rows if r["judgment"] for t in r["judgment"]["tags"])),
         "convos": convos,
