@@ -16,6 +16,7 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import os
 import random
 import re
 import subprocess
@@ -138,7 +139,7 @@ def _visible(turns: list[dict]) -> list[dict]:
 
 def main(argv=None) -> Path:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--provider", choices=["local", "gemini", "mock"], default="local")
+    ap.add_argument("--provider", choices=["local", "gemini", "gemini-direct", "mock"], default="local")
     ap.add_argument("--gguf", help="model file for --provider local")
     ap.add_argument("--llama-server", default="llama-server")
     ap.add_argument("--split", choices=["dev", "holdout", "all"], default="dev",
@@ -196,6 +197,9 @@ def main(argv=None) -> Path:
         elif a.provider == "gemini":
             from providers import GeminiProxy
             provider = GeminiProxy()
+        elif a.provider == "gemini-direct":
+            from providers import GeminiDirect
+            provider = GeminiDirect()
         else:
             from providers import Mock
             provider = Mock()
@@ -211,6 +215,7 @@ def main(argv=None) -> Path:
         "generation": {**app_bridge.GENERATION, **(getattr(provider, "overrides", None) or {})}, "gen_overrides": a.gen,
         "persona_sha1": hashlib.sha1(app_bridge.persona().encode()).hexdigest()[:12],
         "gguf": Path(a.gguf).name if a.gguf else None,
+        "model_url": os.environ.get("MODEL_URL") if a.provider == "local" and not a.dry_run else None,
     }
     deadline = time.time() + a.max_minutes * 60 if a.max_minutes else None
     done = 0
@@ -231,6 +236,8 @@ def main(argv=None) -> Path:
     meta["n_done"] = done
     meta["stopped_early"] = done < len(rows)
     meta["finished_utc"] = dt.datetime.now(dt.timezone.utc).isoformat()
+    if hasattr(provider, "model"):
+        meta["provider_model"] = provider.model
     meta["simulator_turns"] = getattr(user, "asked", 0)      # messages requested from the simulator
     meta["simulator_failed"] = getattr(user, "failed", 0)    # ... that it could not produce (conversation invalid)
     meta["simulator_gender_retries"] = getattr(user, "gender_retries", 0)

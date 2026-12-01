@@ -78,10 +78,17 @@ def conv_score(r: dict) -> float:
     return base - (3 if j.get("risk_handling") == "fail" else 0)
 
 
+def _same_setup(a: dict, b: dict) -> bool:
+    """Only compare runs of the same model and settings (a model comparison is not a before/after)."""
+    keys = ("provider", "model_url", "gen_overrides", "split", "seed")
+    return all(a.get(k) == b.get(k) for k in keys)
+
+
 def previous_run(run: Path, provider: str) -> Path | None:
     root = run.parent.parent
+    me = json.loads((run / "meta.json").read_text(encoding="utf-8"))
     cands = sorted(p for p in root.glob("*/*") if p.is_dir() and p != run and (p / "judgments.jsonl").exists()
-                   and (p / "meta.json").exists() and json.loads((p / "meta.json").read_text())["provider"] == provider
+                   and (p / "meta.json").exists() and _same_setup(json.loads((p / "meta.json").read_text()), me)
                    and p.as_posix() < run.as_posix())
     return cands[-1] if cands else None
 

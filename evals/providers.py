@@ -123,6 +123,31 @@ class GeminiProxy:
         pass
 
 
+class GeminiDirect:
+    """Eval only: Gemini called straight with GEMINI_API_KEY and Khadija's real persona, as a ceiling for the
+    model comparison (the app's online mode goes through the proxy instead). Same guard as the app."""
+    name = "gemini-direct"
+
+    def __init__(self):
+        from simulator import GeminiUser
+        self.g = GeminiUser(min_interval_s=6.0)
+        self.model = self.g.model
+
+    def reply(self, system: str, history: list[dict]) -> str:
+        from text_guard import guard_text
+        contents = [{"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": m["content"]}]} for m in history]
+        text = self.g._ask(system, contents)
+        if not text:
+            raise RuntimeError("Gemini gave no reply: " + "; ".join(self.g.errors[-2:]))
+        self.last_raw = text
+        out, self.last_guard = guard_text(text)
+        self.model = self.g.model
+        return out
+
+    def close(self):
+        pass
+
+
 class Mock:
     """Deterministic stand-in so the whole pipeline can be tested with no model and no keys."""
     name = "mock"

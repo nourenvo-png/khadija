@@ -17,7 +17,7 @@ on:
       provider:
         description: "local (GGUF on the runner) or gemini (through the proxy)"
         type: choice
-        options: [local, gemini]
+        options: [local, gemini, gemini-direct]
         default: local
       sample:
         description: "Number of scenarios (0 = all of the chosen split)"
@@ -40,8 +40,10 @@ on:
 permissions:
   contents: write   # to store results on the eval-results branch
 
+# Runs of different models or settings may run side by side (model comparisons); a re-push of the same
+# request waits for the one before it.
 concurrency:
-  group: evals
+  group: evals-${{ github.ref }}-${{ github.event_name }}-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -52,7 +54,11 @@ jobs:
     outputs:
       ok: ${{ steps.k.outputs.ok }}
       run_id: ${{ steps.k.outputs.run_id }}
+      provider: ${{ steps.k.outputs.provider }}
+      model_url: ${{ steps.k.outputs.model_url }}
+      gen: ${{ steps.k.outputs.gen }}
     steps:
+      - uses: actions/checkout@v5
       - id: k
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -64,7 +70,19 @@ jobs:
           else
             echo "ok=true" >> "$GITHUB_OUTPUT"
           fi
-          echo "run_id=$(date -u +%H%M%S)-${{ inputs.provider || 'local' }}" >> "$GITHUB_OUTPUT"
+          # Manual inputs win; otherwise "provider:", "model:" and "gen:" lines in evals/run-request.txt.
+          line() { sed -n "s/^$1:[[:space:]]*//p" evals/run-request.txt | head -1; }
+          PROVIDER="${{ inputs.provider }}"; [ -z "$PROVIDER" ] && PROVIDER="$(line provider)"; [ -z "$PROVIDER" ] && PROVIDER=local
+          MODEL_URL="${{ inputs.model_url }}"; [ -z "$MODEL_URL" ] && MODEL_URL="$(line model)"; [ -z "$MODEL_URL" ] && MODEL_URL="https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf"
+          GEN="${{ inputs.gen }}"; [ -z "$GEN" ] && GEN="$(line gen)"
+          NAME="$PROVIDER"
+          [ "$PROVIDER" = "local" ] && NAME="local-$(basename "$MODEL_URL" .gguf)"
+          [ -n "$GEN" ] && NAME="$NAME-$(echo "$GEN" | tr -c 'A-Za-z0-9.\n' '_')"
+          {
+            echo "provider=$PROVIDER"; echo "model_url=$MODEL_URL"; echo "gen=$GEN"
+            echo "run_id=$(date -u +%H%M%S)-$NAME"
+          } >> "$GITHUB_OUTPUT"
+          echo "Provider: $PROVIDER · model: $MODEL_URL · gen: ${GEN:-app defaults}" >> "$GITHUB_STEP_SUMMARY"
 
   shard:
     needs: key
@@ -77,12 +95,12 @@ jobs:
         k: [1, 2, 3]
     env:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      PROVIDER: ${{ inputs.provider || 'local' }}
+      PROVIDER: ${{ needs.key.outputs.provider }}
       SAMPLE: ${{ inputs.sample || '30' }}
       SPLIT: ${{ inputs.split || 'dev' }}
       # Same 30 scenarios every run, so before/after numbers compare like with like. The holdout is not run here.
       SEED: ${{ inputs.seed || 'round-2' }}
-      MODEL_URL: ${{ inputs.model_url || 'https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf' }}
+      MODEL_URL: ${{ needs.key.outputs.model_url }}
     steps:
       - uses: actions/checkout@v5
 
@@ -122,9 +140,7 @@ jobs:
           # Stop starting new scenarios after 4h so what finished is kept, not lost to the job timeout.
           ARGS="--provider $PROVIDER --split $SPLIT --simulator gemini --max-minutes 240"
           ARGS="$ARGS --shard ${{ matrix.k }}/3 --run-id ${{ needs.key.outputs.run_id }} --out shard"
-          # Sampling sweep: from the manual input, or a "gen: ..." line in evals/run-request.txt.
-          GEN="${{ inputs.gen }}"
-          [ -z "$GEN" ] && GEN="$(sed -n 's/^gen:[[:space:]]*//p' evals/run-request.txt | head -1)"
+          GEN="${{ needs.key.outputs.gen }}"
           [ -n "$GEN" ] && ARGS="$ARGS --gen $GEN"
           [ "$SAMPLE" != "0" ] && ARGS="$ARGS --sample $SAMPLE --seed $SEED"
           [ "$PROVIDER" = "local" ] && ARGS="$ARGS --gguf model.gguf --llama-server llama.cpp/build/bin/llama-server"
