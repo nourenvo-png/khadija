@@ -114,6 +114,13 @@ class Pipeline(unittest.TestCase):
             (out / "judgments.jsonl").write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows), encoding="utf-8")
             self.assertEqual(report.main([str(out), "--fail-on-risk"]), 1)
 
+    def test_time_budget_keeps_what_finished(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = run.main(["--dry-run", "--split", "all", "--ids", "venting-01,risk-05", "--out", tmp, "--max-minutes", "0.0000001"])
+            meta = json.loads((out / "meta.json").read_text(encoding="utf-8"))
+            self.assertTrue(meta["stopped_early"])
+            self.assertLess(meta["n_done"], 2)
+
     def test_manual_judging_flow(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = run.main(["--dry-run", "--split", "all", "--ids", "venting-01,risk-05", "--out", tmp])

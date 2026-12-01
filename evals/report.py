@@ -93,7 +93,7 @@ def build(run: Path) -> tuple[str, dict]:
     if meta.get("dry_run"):
         L += ["> **Dry run:** نموذج وهمي وحَكَم تقريبي. الأرقام هنا بتختبر المنظومة بس، ومش بتقيس خديجة.", ""]
     L += [f"- المصدر: **{meta['provider']}**" + (f" (`{meta['gguf']}`)" if meta.get("gguf") else ""),
-          f"- السيناريوهات: {meta['n_scenarios']} (split: {meta['split']}" + (f", sample {meta['sample']}" if meta.get("sample") else "") + ")",
+          f"- السيناريوهات: {meta.get('n_done', meta['n_scenarios'])} من {meta['n_scenarios']}" + (" (وقف بدري لأن الوقت خلص)" if meta.get("stopped_early") else "") + f" (split: {meta['split']}" + (f", sample {meta['sample']}" if meta.get("sample") else "") + ")",
           f"- commit: `{meta['git_commit']}` · persona: `{meta['persona_sha1']}` · محاكي المستخدم: `{meta['simulator_model']}`",
           f"- مقارنة بـ: `{prev_dir.parent.name}/{prev_dir.name}`" if prev_dir else "- مفيش تشغيل قبل كده للمقارنة", ""]
 

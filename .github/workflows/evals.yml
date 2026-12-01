@@ -41,7 +41,7 @@ concurrency:
 jobs:
   evals:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 350
     env:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       PROVIDER: ${{ inputs.provider || 'local' }}
@@ -101,7 +101,8 @@ jobs:
           KHADIJA_PROXY_URL: ${{ secrets.KHADIJA_PROXY_URL }}
           KHADIJA_APP_TOKEN: ${{ secrets.KHADIJA_APP_TOKEN }}
         run: |
-          ARGS="--provider $PROVIDER --split $SPLIT --simulator gemini"
+          # CPU-only runner: stop starting new scenarios after ~4h so the results are kept, not lost to the job timeout.
+          ARGS="--provider $PROVIDER --split $SPLIT --simulator gemini --max-minutes 240"
           [ "$SAMPLE" != "0" ] && ARGS="$ARGS --sample $SAMPLE"
           [ "$PROVIDER" = "local" ] && ARGS="$ARGS --gguf model.gguf --llama-server llama.cpp/build/bin/llama-server"
           set -o pipefail

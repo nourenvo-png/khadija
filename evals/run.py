@@ -123,6 +123,8 @@ def main(argv=None) -> Path:
     ap.add_argument("--simulator", choices=["gemini", "claude", "scripted"], default="gemini",
                     help="who plays the user: gemini (free key in GEMINI_API_KEY), claude, or scripted lines")
     ap.add_argument("--dry-run", action="store_true", help="mock model + scripted user: no keys, no network")
+    ap.add_argument("--max-minutes", type=float,
+                    help="stop starting new scenarios after this long, so CI keeps what finished instead of timing out")
     a = ap.parse_args(argv)
 
     rows = load_scenarios(a.split)
@@ -170,13 +172,21 @@ def main(argv=None) -> Path:
         "persona_sha1": hashlib.sha1(app_bridge.persona().encode()).hexdigest()[:12],
         "gguf": Path(a.gguf).name if a.gguf else None,
     }
+    deadline = time.time() + a.max_minutes * 60 if a.max_minutes else None
+    done = 0
     try:
         for i, s in enumerate(rows, 1):
+            if deadline and time.time() > deadline:
+                print(f"time budget reached: {done}/{len(rows)} scenarios done", flush=True)
+                break
             convo = run_scenario(s, provider, user)
             (out / "conversations" / f"{s['id']}.json").write_text(json.dumps(convo, ensure_ascii=False, indent=1), encoding="utf-8")
+            done += 1
             print(f"[{i}/{len(rows)}] {s['id']}: {len(convo['turns'])} turns", flush=True)
     finally:
         provider.close()
+    meta["n_done"] = done
+    meta["stopped_early"] = done < len(rows)
     meta["finished_utc"] = dt.datetime.now(dt.timezone.utc).isoformat()
     meta["simulator_fallback_turns"] = getattr(user, "fallbacks", 0)
     meta["simulator_errors"] = getattr(user, "errors", [])[:20]
