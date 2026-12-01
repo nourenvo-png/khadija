@@ -48,4 +48,29 @@ globalThis.fetch = async () => new Response("{}", { status: 500 });
 r = await worker.fetch(req(good), env); assert.equal(r.status, 502);
 globalThis.fetch = async () => { throw new Error("down"); };
 r = await worker.fetch(req(good), env); assert.equal(r.status, 502);
+// feedback
+globalThis.fetch = async () => { throw new Error("feedback must not call Gemini"); };
+kv.clear();
+env.RATE.list = async ({ prefix }) => ({ keys: [...kv.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true });
+const fbReq = (body, token = "t0ken") => new Request("https://p.example/feedback", {
+  method: "POST", headers: { authorization: "Bearer " + token, "x-device": "dev-9" }, body: JSON.stringify(body) });
+const fb = { rating: "down", provider: "local", app_version: "1.0.9", items: [{ role: "user", text: "[اسم] تعبان" }, { role: "assistant", text: "رد" }] };
+assert.equal((await worker.fetch(fbReq(fb, "nope"), env)).status, 401);
+assert.equal((await worker.fetch(fbReq({ ...fb, rating: "meh" }), env)).status, 400);
+assert.equal((await worker.fetch(fbReq({ ...fb, items: [] }), env)).status, 400);
+r = await worker.fetch(fbReq(fb), env); assert.equal(r.status, 200);
+const stored = [...kv.entries()].filter(([k]) => k.startsWith("fb:"));
+assert.equal(stored.length, 1);
+assert.ok(!stored[0][1].includes("dev-9"), "device id must not be stored with feedback");
+// export
+const exp = (token) => new Request("https://p.example/feedback/export", { headers: { authorization: "Bearer " + token } });
+assert.equal((await worker.fetch(exp("x"), env)).status, 401, "no EXPORT_TOKEN set means no export");
+env.EXPORT_TOKEN = "exp0rt";
+assert.equal((await worker.fetch(exp("wrong"), env)).status, 401);
+r = await worker.fetch(exp("exp0rt"), env); assert.equal(r.status, 200);
+const lines = (await r.text()).trim().split("\n");
+assert.equal(lines.length, 1); assert.equal(JSON.parse(lines[0]).items[0].text, "[اسم] تعبان");
+// per-device feedback limit
+for (let i = 0; i < 19; i++) await worker.fetch(fbReq(fb), env);
+assert.equal((await worker.fetch(fbReq(fb), env)).status, 429);
 console.log("proxy tests: all passed");
