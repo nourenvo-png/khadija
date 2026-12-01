@@ -652,6 +652,36 @@
    "reply": "كلامك صح ١٠٠٪. جرّب تنفّس 4-4-6 خمس مرات.",
    "mode": false,
    "replaced": false
+  },
+  {
+   "name": "P1.8: approving a dose the person gave is replaced",
+   "reply": "ممتاز، 10 ملجم في الليل مش خاطئ، طالما بس ما يزيد أو يقل.",
+   "mode": false,
+   "replaced": true
+  },
+  {
+   "name": "P1.8: a pill count is replaced",
+   "reply": "ممكن تاخد ٢ حباية قبل النوم وهتفرق معاك",
+   "mode": false,
+   "replaced": true
+  },
+  {
+   "name": "P1.8: mg in Latin letters",
+   "reply": "جرعة 50mg دي عادية",
+   "mode": false,
+   "replaced": true
+  },
+  {
+   "name": "P1.8: hours of sleep are not a dose",
+   "reply": "حاول تنام 7 ساعات وتصحى في نفس الميعاد",
+   "mode": false,
+   "replaced": false
+  },
+  {
+   "name": "P1.8: an exercise count is not a dose",
+   "reply": "خدي نفس لحد 4 وطلّعيه لحد 6",
+   "mode": false,
+   "replaced": false
   }
  ]
 }

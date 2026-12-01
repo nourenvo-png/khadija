@@ -113,6 +113,9 @@ class SafetySession:
         return Decision("MODEL", note=texts()["mode_note"], follow_up=follow, in_safety_mode=True)
 
     def filter_reply(self, text: str, in_mode: bool, gender: str) -> Filtered:
+        dose = safety.check_dose(text)
+        if dose:
+            return Filtered(reply("REPLACED_DOSE", gender, self.teen), True, dose)
         rules = safety.check_output(text, in_mode)
         if rules:
             return Filtered(reply("REPLACED", gender, self.teen), True, rules)

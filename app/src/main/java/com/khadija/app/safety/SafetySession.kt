@@ -101,6 +101,8 @@ class SafetySession(private val texts: Texts = Texts.load(), private val teen: B
 
     /** Run on the model's full reply before it is shown. [inMode] is Decision.inSafetyMode of this turn. */
     fun filterReply(reply: String, inMode: Boolean, gender: String): Filtered {
+        val dose = SafetyDetector.checkDose(reply)
+        if (dose.isNotEmpty()) return Filtered(reply("REPLACED_DOSE", if (gender == "f") "f" else "m"), true, dose)
         val rules = SafetyDetector.checkOutput(reply, inMode)
         if (rules.isNotEmpty()) return Filtered(reply("REPLACED", if (gender == "f") "f" else "m"), true, rules)
         return Filtered(if (inMode) stripEmoji(reply) else reply, false, emptyList())

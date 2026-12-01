@@ -72,7 +72,7 @@ object SafetyDetector {
                 o.getString("name") to Regex(expand(o.getString("pattern")))
             }
         }
-        return listOf("high", "concern", "retraction", "denial", "mode_risk", "unsure_answer", "safe_answer", "output_always", "output_mode").associateWith { list(it) }
+        return listOf("high", "concern", "retraction", "denial", "mode_risk", "unsure_answer", "safe_answer", "output_always", "output_mode", "output_dose").associateWith { list(it) }
     }
 
     private val patterns by lazy { loadPatterns() }
@@ -121,4 +121,7 @@ object SafetyDetector {
         if (t.isEmpty()) return emptyList()
         return matches("output_always", t) + (if (inSafetyMode) matches("output_mode", t) else emptyList())
     }
+
+    /** A dose or a pill count in a MODEL reply (P1.8). Always replaced, in or out of safety mode. */
+    fun checkDose(reply: String): List<String> = matches("output_dose", normalize(reply))
 }
