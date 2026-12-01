@@ -104,8 +104,11 @@ jobs:
           ARGS="--provider $PROVIDER --split $SPLIT --simulator gemini"
           [ "$SAMPLE" != "0" ] && ARGS="$ARGS --sample $SAMPLE"
           [ "$PROVIDER" = "local" ] && ARGS="$ARGS --gguf model.gguf --llama-server llama.cpp/build/bin/llama-server"
-          python evals/run.py $ARGS | tee run.log
-          echo "RUN_DIR=$(realpath --relative-to=. "$(tail -1 run.log)")" >> "$GITHUB_ENV"
+          set -o pipefail
+          python evals/run.py $ARGS 2>&1 | tee run.log
+          dir="$(tail -1 run.log)"
+          test -f "$dir/meta.json" || { echo "::error::the run did not finish; see the log above"; exit 1; }
+          echo "RUN_DIR=$(realpath --relative-to=. "$dir")" >> "$GITHUB_ENV"
 
       - name: Fixed checks + packet for the judge (Claude in chat)
         if: env.GEMINI_API_KEY != ''

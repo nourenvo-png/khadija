@@ -1,4 +1,4 @@
 # Editing this file on a roadmap/** branch starts the eval workflow (30 scenarios, local model).
 # Used before the work is merged into main, where the weekly schedule takes over.
-request: first real run (baseline before any phase-4 change)
+request: first real run, retry after the Gemini model fix
 date: 2026-12-01

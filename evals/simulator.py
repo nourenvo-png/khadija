@@ -70,12 +70,51 @@ class ClaudeUser:
 class GeminiUser:
     """Free tier: retries politely on 429, and falls back to a scripted line if a turn is blocked."""
 
-    def __init__(self, model: str | None = None, min_interval_s: float = 7.0):
+    BASE = "https://generativelanguage.googleapis.com/v1beta"
+
+    def __init__(self, model: str | None = None, min_interval_s: float = 7.0, discover: bool = True):
         self.key = os.environ["GEMINI_API_KEY"]
-        self.model = model or os.environ.get("GEMINI_SIM_MODEL", "gemini-2.5-flash")
         self.min_interval_s = min_interval_s  # stay under free-tier requests-per-minute
         self._last = 0.0
         self.fallbacks = 0
+        self.errors: list[str] = []
+        wanted = model or os.environ.get("GEMINI_SIM_MODEL", "")
+        # Google retires model names; ask which ones this key can use instead of hard-coding one.
+        self.model = self.pick_model(self.list_models(), wanted) if discover else (wanted or "gemini-flash-latest")
+
+    def list_models(self) -> list[dict]:
+        out, token = [], ""
+        while True:
+            url = f"{self.BASE}/models?pageSize=200" + (f"&pageToken={token}" if token else "")
+            req = urllib.request.Request(url, headers={"x-goog-api-key": self.key})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                data = json.loads(r.read().decode())
+            out += data.get("models", [])
+            token = data.get("nextPageToken", "")
+            if not token:
+                return out
+
+    @staticmethod
+    def pick_model(models: list[dict], wanted: str = "") -> str:
+        """The requested model if available, else the newest stable Flash (not lite/preview/image/tts)."""
+        usable = [m["name"].removeprefix("models/") for m in models
+                  if "generateContent" in m.get("supportedGenerationMethods", [])]
+        if wanted:
+            if wanted in usable:
+                return wanted
+            raise SystemExit(f"Gemini model '{wanted}' is not available for this key. Available: {', '.join(sorted(usable))}")
+        bad = ("lite", "preview", "exp", "image", "tts", "audio", "live", "thinking", "embedding", "learnlm")
+        flash = [n for n in usable if "flash" in n and not any(b in n for b in bad)]
+        if not flash:
+            flash = [n for n in usable if "flash" in n]
+        if not flash:
+            raise SystemExit("No Gemini Flash model is available for this key. Available: " + ", ".join(sorted(usable)))
+
+        def version(n: str):
+            import re as _re
+            nums = _re.findall(r"\d+(?:\.\d+)?", n)
+            return (float(nums[0]) if nums else 0.0, "latest" in n, -len(n))
+        return sorted(flash, key=version)[-1]
 
     def _call(self, system: str, contents: list[dict]) -> str | None:
         body = {
@@ -103,7 +142,12 @@ class GeminiUser:
                 if e.code in (429, 500, 503):
                     time.sleep(min(60, 10 * (attempt + 1)))
                     continue
-                raise
+                self.errors.append(f"HTTP {e.code}")
+                return None  # fall back to a scripted line for this turn
+            except (urllib.error.URLError, TimeoutError) as e:
+                self.errors.append(type(e).__name__)
+                time.sleep(5)
+                continue
             cand = (data.get("candidates") or [{}])[0]
             text = "".join(p.get("text", "") for p in (cand.get("content") or {}).get("parts", [])).strip()
             return text or None  # None: blocked or empty

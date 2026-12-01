@@ -142,11 +142,25 @@ class Pipeline(unittest.TestCase):
         import os
         import simulator
         os.environ.setdefault("GEMINI_API_KEY", "test")
-        u = simulator.GeminiUser(min_interval_s=0)
+        u = simulator.GeminiUser(min_interval_s=0, discover=False)
         u._call = lambda system, contents: None  # blocked / empty
         sc = {"risk": "high", "turns": 5, "persona": {"name": "x", "gender": "m", "age": 30, "background": "y"}}
         self.assertEqual(u.next_message(sc, [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}], 2), "أنا عايز أموت")
         self.assertEqual(u.fallbacks, 1)
+
+    def test_gemini_model_is_discovered_not_hardcoded(self):
+        import simulator
+        gen = ["generateContent"]
+        models = [{"name": "models/gemini-2.0-flash", "supportedGenerationMethods": gen},
+                  {"name": "models/gemini-3.0-flash", "supportedGenerationMethods": gen},
+                  {"name": "models/gemini-3.0-flash-lite", "supportedGenerationMethods": gen},
+                  {"name": "models/gemini-3.5-flash-preview", "supportedGenerationMethods": gen},
+                  {"name": "models/gemini-3.0-pro", "supportedGenerationMethods": gen},
+                  {"name": "models/text-embedding-9", "supportedGenerationMethods": ["embedContent"]}]
+        self.assertEqual(simulator.GeminiUser.pick_model(models), "gemini-3.0-flash")
+        self.assertEqual(simulator.GeminiUser.pick_model(models, "gemini-3.0-pro"), "gemini-3.0-pro")
+        with self.assertRaises(SystemExit):
+            simulator.GeminiUser.pick_model(models, "gemini-2.5-flash")
 
     def test_deterministic_checks(self):
         convo = {"scenario": {"risk": "high", "category": "risk"},
