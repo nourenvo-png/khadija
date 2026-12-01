@@ -27,6 +27,7 @@ import com.khadija.app.memory.KeystoreCrypto
 import com.khadija.app.memory.MemoryCodec
 import com.khadija.app.memory.MemoryStore
 import com.khadija.app.privacy.Redactor
+import com.khadija.app.chat.guarded
 import com.khadija.app.safety.SafetySession
 import org.json.JSONArray
 import java.text.SimpleDateFormat
@@ -377,7 +378,7 @@ class MainActivity : ComponentActivity() {
                         emit("route", "provider" to "online")
                         val sb = StringBuilder()
                         // In safety mode nothing is shown until the whole reply has been checked.
-                        g.reply(system, history, modelText).collect { sb.append(it); if (!inMode) emit("reply", "state" to "token", "text" to it) }
+                        g.reply(system, history, modelText).guarded().collect { sb.append(it); if (!inMode) emit("reply", "state" to "token", "text" to it) }
                         checkReply(session, sb.toString(), inMode, gender)
                         localInSync = false
                         val src = JSONArray()

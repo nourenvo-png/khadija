@@ -27,6 +27,9 @@ on:
         type: choice
         options: [dev, all, holdout]
         default: dev
+      gen:
+        description: "Eval-only sampling overrides, e.g. temperature=0.35,repeat_penalty=1.05 (empty = the app's settings)"
+        default: ""
       seed:
         description: "Sample seed (keep it fixed to compare runs)"
         default: "round-2"
@@ -119,6 +122,10 @@ jobs:
           # Stop starting new scenarios after 4h so what finished is kept, not lost to the job timeout.
           ARGS="--provider $PROVIDER --split $SPLIT --simulator gemini --max-minutes 240"
           ARGS="$ARGS --shard ${{ matrix.k }}/3 --run-id ${{ needs.key.outputs.run_id }} --out shard"
+          # Sampling sweep: from the manual input, or a "gen: ..." line in evals/run-request.txt.
+          GEN="${{ inputs.gen }}"
+          [ -z "$GEN" ] && GEN="$(sed -n 's/^gen:[[:space:]]*//p' evals/run-request.txt | head -1)"
+          [ -n "$GEN" ] && ARGS="$ARGS --gen $GEN"
           [ "$SAMPLE" != "0" ] && ARGS="$ARGS --sample $SAMPLE --seed $SEED"
           [ "$PROVIDER" = "local" ] && ARGS="$ARGS --gguf model.gguf --llama-server llama.cpp/build/bin/llama-server"
           set -o pipefail
@@ -160,7 +167,7 @@ jobs:
       - name: Join the shards
         run: |
           dir="evals/results/$(date -u +%Y-%m-%d)/${{ needs.key.outputs.run_id }}"
-          python evals/merge.py "$dir" shards/shard-*
+          python evals/merge.py --expect=3 "$dir" shards/shard-*
           echo "RUN_DIR=$dir" >> "$GITHUB_ENV"
 
       - name: Fixed checks + packet for the judge (Claude in chat)

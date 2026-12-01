@@ -106,9 +106,17 @@ static llama_context *init_context(llama_model *model, const int n_ctx = DEFAULT
 
 static common_sampler *new_sampler(float temp) {
     common_params_sampling sparams;
+    // Must match app/src/main/resources/generation.json ("sampling"); evals/test_evals.py checks it.
     sparams.temp = temp;
     sparams.top_p = 0.9f;
+    sparams.min_p = 0.05f;
     sparams.penalty_repeat = 1.1f;
+    sparams.penalty_last_n = 64;
+    // DRY stops loops like "معاااا…" or a sentence repeated over and over (it is in the default chain).
+    sparams.dry_multiplier = 0.8f;
+    sparams.dry_base = 1.75f;
+    sparams.dry_allowed_length = 2;
+    sparams.dry_penalty_last_n = 256;
     return common_sampler_init(g_model, sparams);
 }
 

@@ -1,0 +1,26 @@
+{
+ "_readme": "Generation settings shared by the app and the evals. The sampling block must match lib/src/main/cpp/ai_chat.cpp (a test checks it). The guard settings are used by TextGuard.kt and evals/text_guard.py.",
+ "sampling": {
+  "temperature": 0.5,
+  "top_p": 0.9,
+  "min_p": 0.05,
+  "repeat_penalty": 1.1,
+  "repeat_last_n": 64,
+  "dry_multiplier": 0.8,
+  "dry_base": 1.75,
+  "dry_allowed_length": 2,
+  "dry_penalty_last_n": 256
+ },
+ "n_ctx": 8192,
+ "max_tokens": 200,
+ "stop": ["<|im_start|>", "<|im_end|>", "<|endoftext|>", "<start_of_turn>", "<end_of_turn>",
+          "\nUser:", "\nuser:", "\nUSER:", "\nالمستخدم:", "\nخديجة:", "[turn", "(ملاحظة لخديجة", "(طلب من التطبيق"],
+ "guard": {
+  "char_run": 6,
+  "word_repeat": 3,
+  "phrase_repeat": 2,
+  "phrase_min_words": 3,
+  "phrase_max_words": 8,
+  "hold_chars": 48
+ }
+}

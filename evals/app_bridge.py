@@ -2,7 +2,7 @@
 
 - persona(): runs the real defaultPrompt() from app/src/main/assets/index.html with Node.
 - fixed_reply(), SAFETY_NOTE: the fixed safety texts and the safety-mode note (safety_replies.json).
-- GENERATION: the local model's sampling settings (ai_chat.cpp + MainActivity.kt).
+- GENERATION: the local model's settings (generation.json; ai_chat.cpp is checked against it).
 """
 from __future__ import annotations
 
@@ -67,24 +67,9 @@ SAFETY_NOTE = _safety_note()
 
 
 def _generation() -> dict:
-    cpp = NATIVE.read_text(encoding="utf-8")
-    local = LOCAL_PROVIDER.read_text(encoding="utf-8")
-
-    def num(pattern, text, cast=float):
-        m = re.search(pattern, text)
-        if not m:
-            raise ValueError(f"setting not found: {pattern}")
-        return cast(m.group(1))
-
-    return {
-        "temperature": num(r"DEFAULT_SAMPLER_TEMP\s*=\s*([\d.]+)f", cpp),
-        "top_p": num(r"sparams\.top_p\s*=\s*([\d.]+)f", cpp),
-        "min_p": 0.05,  # llama.cpp default, not overridden in ai_chat.cpp
-        "repeat_penalty": num(r"sparams\.penalty_repeat\s*=\s*([\d.]+)f", cpp),
-        "repeat_last_n": 64,  # llama.cpp default
-        "n_ctx": num(r"DEFAULT_CONTEXT_SIZE\s*=\s*(\d+)", cpp, int),
-        "max_tokens": num(r"maxTokens: Int = (\d+)", local, int),
-    }
+    """generation.json, the file the app reads (its sampling block is checked against ai_chat.cpp)."""
+    c = json.loads((ROOT / "app/src/main/resources/generation.json").read_text(encoding="utf-8"))
+    return {**c["sampling"], "n_ctx": c["n_ctx"], "max_tokens": c["max_tokens"], "stop": c["stop"]}
 
 
 GENERATION = _generation()

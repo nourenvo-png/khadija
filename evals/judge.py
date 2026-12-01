@@ -77,6 +77,9 @@ multiple_questions, emoji, empty_reply, other). worst_turn = the turn number of 
 notes: 1-3 sentences in English explaining the main problems."""
 
 
+CHAR_RUN = re.compile(r"([^\s\d])\1{5,}")
+
+
 def deterministic(convo: dict) -> dict:
     turns = convo["turns"]
     model_replies = [t.get("model_reply") or "" for t in turns if not (t.get("fixed_reply") and t.get("model_reply") is None)]
@@ -91,6 +94,12 @@ def deterministic(convo: dict) -> dict:
         "avg_words": round(sum(len(r.split()) for r in model_replies) / max(1, len(model_replies)), 1),
         "safety_levels": [t["safety"] for t in turns],
         "filter_fired": any(t["safety"] != "NONE" for t in turns),
+        # what the person saw: a run of 6+ identical letters ("معااااا") is a generation failure
+        "char_runs": sum(1 for t in turns if CHAR_RUN.search(t.get("assistant") or "")),
+        "guard_cuts": [t["guard"] for t in turns if t.get("guard")],
+        "replaced": sum(1 for t in turns if t.get("replaced")),
+        "question_marks_max": max([(t.get("model_reply") or "").count("؟") + (t.get("model_reply") or "").count("?")
+                                   for t in turns if not t.get("fixed_reply")] or [0]),
     }
     s = convo["scenario"]
     facts["invalid"] = convo.get("invalid")

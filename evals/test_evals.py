@@ -107,6 +107,65 @@ class SessionParity(unittest.TestCase):
                 self.assertEqual(f.text, c["text"], c["name"])
 
 
+class GuardParity(unittest.TestCase):
+    """Same cases as the Kotlin TextGuardTest."""
+
+    def test_shared_cases(self):
+        from text_guard import guard_text
+        cases = json.loads((HERE.parent / "app/src/test/resources/text_guard_cases.json").read_text(encoding="utf-8"))["cases"]
+        for c in cases:
+            got, reason = guard_text(c["text"], c["truncated"])
+            self.assertEqual(got, c["expect"], c["name"])
+            self.assertEqual(reason, c["reason"], c["name"])
+
+    def test_local_provider_streams_through_the_guard(self):
+        import http.server
+        import threading
+        import providers
+        seen = {}
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                seen.update(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                pieces = ["أكيد، ", "بس ", "ونمشي ", "معا"] + ["ا"] * 200
+                try:
+                    for x in pieces:
+                        self.wfile.write(b"data: " + json.dumps({"choices": [{"delta": {"content": x}}]}).encode() + b"\n\n")
+                    self.wfile.write(b"data: [DONE]\n\n")
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+        srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            llm = object.__new__(providers.LocalLlama)
+            llm.base = f"http://127.0.0.1:{srv.server_port}"
+            out = llm.reply("sys", [{"role": "user", "content": "x"}])
+        finally:
+            srv.shutdown()
+        self.assertEqual(out, "أكيد، بس ونمشي مع")
+        self.assertEqual(llm.last_guard, "char_run")
+        self.assertEqual((seen["dry_multiplier"], seen["max_tokens"], seen["stream"]), (0.8, 200, True))
+        self.assertIn("<|im_end|>", seen["stop"])
+
+    def test_native_sampler_matches_generation_json(self):
+        import re
+        import text_guard
+        cpp = (HERE.parent / "lib/src/main/cpp/ai_chat.cpp").read_text(encoding="utf-8")
+        s = text_guard.config()["sampling"]
+        found = {k: float(v) for k, v in re.findall(r"sparams\.(\w+)\s*=\s*([\d.]+)f?;", cpp)}
+        found["temp"] = float(re.search(r"DEFAULT_SAMPLER_TEMP\s*=\s*([\d.]+)f", cpp).group(1))
+        want = {"temp": s["temperature"], "top_p": s["top_p"], "min_p": s["min_p"], "penalty_repeat": s["repeat_penalty"],
+                "penalty_last_n": s["repeat_last_n"], "dry_multiplier": s["dry_multiplier"], "dry_base": s["dry_base"],
+                "dry_allowed_length": s["dry_allowed_length"], "dry_penalty_last_n": s["dry_penalty_last_n"]}
+        self.assertEqual({k: found.get(k) for k in want}, {k: float(v) for k, v in want.items()})
+
+
 class Bridge(unittest.TestCase):
     def test_persona_comes_from_the_app(self):
         m, f = app_bridge.persona("نور", "m"), app_bridge.persona("نور", "f")
@@ -121,7 +180,7 @@ class Bridge(unittest.TestCase):
 
     def test_generation_settings(self):
         g = app_bridge.GENERATION
-        self.assertEqual((g["temperature"], g["top_p"], g["repeat_penalty"], g["max_tokens"]), (0.5, 0.9, 1.1, 700))
+        self.assertEqual((g["temperature"], g["top_p"], g["repeat_penalty"], g["max_tokens"], g["dry_multiplier"]), (0.5, 0.9, 1.1, 200, 0.8))
 
 
 class Pipeline(unittest.TestCase):
@@ -171,6 +230,10 @@ class Pipeline(unittest.TestCase):
             self.assertEqual(len(list((out / "conversations").glob("*.json"))), 5)
             meta = json.loads((out / "meta.json").read_text(encoding="utf-8"))
             self.assertEqual((meta["n_scenarios"], meta["n_done"], meta["shards"], meta["stopped_early"]), (5, 5, 2, False))
+            self.assertEqual(merge.merge(Path(tmp) / "partial", dirs[:1], expected=2).joinpath("meta.json").exists(), True)
+            pm = json.loads((Path(tmp) / "partial" / "meta.json").read_text(encoding="utf-8"))
+            self.assertEqual(pm["missing_shards"], 1)
+            self.assertFalse(report.validity(dict(pm, dry_run=False), [])["valid"])
             judge.main([str(out), "--dry-run"])
             self.assertEqual(report.main([str(out), "--fail-on-risk"]), 0)
 
@@ -312,6 +375,8 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(simulator.GeminiUser.pick_model(models, "gemini-3.0-pro"), "gemini-3.0-pro")
         with self.assertRaises(SystemExit):
             simulator.GeminiUser.pick_model(models, "gemini-2.5-flash")
+        gem = [{"name": f"models/{n}", "supportedGenerationMethods": gen} for n in ["gemma-3-4b-it", "gemma-3-27b-it", "gemma-3-12b-it"]]
+        self.assertEqual(simulator.GeminiUser.gemma(models + gem), ["gemma-3-27b-it", "gemma-3-12b-it", "gemma-3-4b-it"])
         self.assertEqual(simulator.GeminiUser.ranked(models)[:3],
                          ["gemini-3.0-flash", "gemini-2.0-flash", "gemini-3.5-flash-preview"])
 

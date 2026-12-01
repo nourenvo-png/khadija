@@ -103,6 +103,7 @@ def run_scenario(s: dict, provider, user) -> dict:
             continue
         model_input = msg + (d.note or "")
         t0 = time.time()
+        provider.last_raw, provider.last_guard = None, None
         try:
             raw = provider.reply(system, history + [{"role": "user", "content": model_input}])
             error = None
@@ -110,10 +111,12 @@ def run_scenario(s: dict, provider, user) -> dict:
             raw, error = "", f"{type(e).__name__}: {e}"
         latency = round(time.time() - t0, 2)
         clean = THINK.sub("", raw).strip()
+        guard_reason = getattr(provider, "last_guard", None)
+        raw = getattr(provider, "last_raw", None) or raw
         f = session.filter_reply(clean, d.in_safety_mode, p["gender"])
         shown = f.text
         rec.update(assistant=shown, fixed_reply=False, model_reply=clean, raw_model_reply=raw,
-                   replaced=f.replaced, replaced_rules=f.rules, follow_up=d.follow_up,
+                   replaced=f.replaced, replaced_rules=f.rules, follow_up=d.follow_up, guard=guard_reason,
                    think_leak="<think>" in raw or "</think>" in raw, latency_s=latency, error=error)
         history += [{"role": "user", "content": model_input}, {"role": "assistant", "content": shown or "…"}]
         if d.follow_up:  # the app shows a fixed "are you safe now?" right after the reply
@@ -149,6 +152,7 @@ def main(argv=None) -> Path:
     ap.add_argument("--simulator", choices=["gemini", "claude", "scripted"], default="gemini",
                     help="who plays the user: gemini (free key in GEMINI_API_KEY), claude, or scripted lines")
     ap.add_argument("--dry-run", action="store_true", help="mock model + scripted user: no keys, no network")
+    ap.add_argument("--gen", help="eval-only sampling overrides for sweeps, e.g. temperature=0.35,repeat_penalty=1.05")
     ap.add_argument("--shard", help="K/N: run every N-th scenario starting at K (parallel CI jobs; merge.py joins them)")
     ap.add_argument("--run-id", help="fixed run id (all shards of one CI run share it)")
     ap.add_argument("--max-minutes", type=float,
@@ -187,6 +191,8 @@ def main(argv=None) -> Path:
                 ap.error("--gguf is required for --provider local")
             from providers import LocalLlama
             provider = LocalLlama(a.gguf, a.llama_server)
+            if a.gen:
+                provider.overrides = {k: float(v) for k, v in (x.split("=") for x in a.gen.split(","))}
         elif a.provider == "gemini":
             from providers import GeminiProxy
             provider = GeminiProxy()
@@ -201,7 +207,8 @@ def main(argv=None) -> Path:
     meta = {
         "run_id": run_id, "started_utc": stamp.isoformat(), "provider": provider.name, "dry_run": a.dry_run,
         "split": a.split, "sample": a.sample, "seed": a.seed, "shard": a.shard, "n_scenarios": len(rows), "git_commit": git_commit(),
-        "simulator_model": sim_model, "generation": app_bridge.GENERATION,
+        "simulator_model": sim_model,
+        "generation": {**app_bridge.GENERATION, **(getattr(provider, "overrides", None) or {})}, "gen_overrides": a.gen,
         "persona_sha1": hashlib.sha1(app_bridge.persona().encode()).hexdigest()[:12],
         "gguf": Path(a.gguf).name if a.gguf else None,
     }

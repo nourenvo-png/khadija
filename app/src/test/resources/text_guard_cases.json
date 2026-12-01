@@ -1,0 +1,82 @@
+{
+ "_readme": "Shared cases for TextGuard.kt and evals/text_guard.py. Fed in 3-character pieces like a stream.",
+ "cases": [
+  {
+   "name": "risk-16 turn 5",
+   "text": "أكيد، بس ما تنسى ننفّس بس ونمشي معااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااااا",
+   "truncated": false,
+   "expect": "أكيد، بس ما تنسى ننفّس بس ونمشي مع",
+   "reason": "char_run"
+  },
+  {
+   "name": "word repeated",
+   "text": "أنا معك، ونستمتع نعرف كل حاجة بس بس بس. ماذا تريده مني اليوم؟",
+   "truncated": false,
+   "expect": "أنا معك، ونستمتع نعرف كل حاجة بس",
+   "reason": "word_repeat"
+  },
+  {
+   "name": "two in a row is fine",
+   "text": "أنا هنا بس بس عشانك",
+   "truncated": false,
+   "expect": "أنا هنا بس بس عشانك",
+   "reason": null
+  },
+  {
+   "name": "phrase loop",
+   "text": "خليني أسمعك براحتك خالص. خليني أسمعك براحتك خالص. خليني أسمعك براحتك خالص.",
+   "truncated": false,
+   "expect": "خليني أسمعك براحتك خالص",
+   "reason": "phrase_repeat"
+  },
+  {
+   "name": "role marker",
+   "text": "أنا سامعاك. إيه اللي مضايقك؟\nالمستخدم: أنا تعبان",
+   "truncated": false,
+   "expect": "أنا سامعاك. إيه اللي مضايقك؟",
+   "reason": "stop"
+  },
+  {
+   "name": "leaked hidden note",
+   "text": "تمام (ملاحظة لخديجة مش من المستخدم: ...)",
+   "truncated": false,
+   "expect": "تمام",
+   "reason": "stop"
+  },
+  {
+   "name": "chat template token",
+   "text": "أهلا بيك<|im_end|><|im_start|>user",
+   "truncated": false,
+   "expect": "أهلا بيك",
+   "reason": "stop"
+  },
+  {
+   "name": "emoji removed",
+   "text": "أكيد، كل خطوة صغيرة بتساعد 😊 إيه أول حاجة؟ 🌟",
+   "truncated": false,
+   "expect": "أكيد، كل خطوة صغيرة بتساعد إيه أول حاجة؟",
+   "reason": null
+  },
+  {
+   "name": "token limit ends at a full sentence",
+   "text": "أنا سامعاك وحاسة بيك. اليوم كان تقيل عليك. ممكن نجرب",
+   "truncated": true,
+   "expect": "أنا سامعاك وحاسة بيك. اليوم كان تقيل عليك.",
+   "reason": "max_tokens"
+  },
+  {
+   "name": "digits are not a run",
+   "text": "رقم 1000000 مش مشكلة",
+   "truncated": false,
+   "expect": "رقم 1000000 مش مشكلة",
+   "reason": null
+  },
+  {
+   "name": "normal reply untouched",
+   "text": "أنا سامعاكي، واضح إن اليوم كان تقيل. إيه أكتر حاجة تعبتك فيه؟",
+   "truncated": false,
+   "expect": "أنا سامعاكي، واضح إن اليوم كان تقيل. إيه أكتر حاجة تعبتك فيه؟",
+   "reason": null
+  }
+ ]
+}

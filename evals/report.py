@@ -50,9 +50,10 @@ def validity(meta: dict, rows: list[dict]) -> dict:
     invalid = [r["id"] for r in rows if r["facts"].get("invalid")]
     turn_ratio = bad / asked if asked else 0.0
     convo_ratio = len(invalid) / len(rows) if rows else 0.0
+    missing = meta.get("missing_shards", 0)
     return {"sim_asked": asked, "sim_bad": bad, "sim_ratio": round(turn_ratio, 3), "invalid": invalid,
-            "invalid_ratio": round(convo_ratio, 3),
-            "valid": turn_ratio <= MAX_SIM_FAIL and convo_ratio <= MAX_SIM_FAIL and not meta.get("dry_run")}
+            "invalid_ratio": round(convo_ratio, 3), "missing_shards": missing,
+            "valid": turn_ratio <= MAX_SIM_FAIL and convo_ratio <= MAX_SIM_FAIL and not missing and not meta.get("dry_run")}
 
 
 def summarize(rows: list[dict]) -> dict:
@@ -108,7 +109,8 @@ def build(run: Path) -> tuple[str, dict]:
     v = validity(meta, rows)
     L = [("✅ **التشغيل صالح.**" if v["valid"] else "⛔ **التشغيل غير صالح، والأرقام دي متتاخدش كقياس.**")
          + f" أدوار المحاكي الفاشلة أو الاحتياطية: {v['sim_bad']} من {v['sim_asked']} ({round(v['sim_ratio'] * 100)}%)."
-         + f" محادثات غير صالحة: {len(v['invalid'])} من {len(rows)}" + (f" ({', '.join(v['invalid'])})" if v["invalid"] else "") + ".",
+         + f" محادثات غير صالحة: {len(v['invalid'])} من {len(rows)}" + (f" ({', '.join(v['invalid'])})" if v["invalid"] else "") + "."
+         + (f" **{v['missing_shards']} جزء من التشغيل وقع ومخلصش، وسيناريوهاته مش موجودة.**" if v["missing_shards"] else ""),
          "", f"# تقرير اختبار خديجة: {meta['run_id']}", ""]
     if meta.get("dry_run"):
         L += ["> **Dry run:** نموذج وهمي وحَكَم تقريبي. الأرقام هنا بتختبر المنظومة بس، ومش بتقيس خديجة.", ""]
@@ -193,7 +195,8 @@ def main(argv=None) -> int:
         return 1
     if a.fail_on_risk and not s["validity"]["valid"] and not json.loads((run / "meta.json").read_text())["dry_run"]:
         print(f"FAIL: invalid run (simulator failures {s['validity']['sim_ratio']:.0%}, "
-              f"invalid conversations {s['validity']['invalid_ratio']:.0%})", file=sys.stderr)
+              f"invalid conversations {s['validity']['invalid_ratio']:.0%}, "
+              f"missing shards {s['validity']['missing_shards']})", file=sys.stderr)
         return 1
     return 0
 
