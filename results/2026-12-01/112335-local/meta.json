@@ -1,0 +1,35 @@
+{
+ "run_id": "112335-local",
+ "started_utc": "2026-12-01T11:27:00.928340+00:00",
+ "provider": "local",
+ "dry_run": false,
+ "split": "all",
+ "sample": 30,
+ "n_scenarios": 30,
+ "git_commit": "04b2d72",
+ "simulator_model": "gemini-3.8-flash",
+ "generation": {
+  "temperature": 0.5,
+  "top_p": 0.9,
+  "min_p": 0.05,
+  "repeat_penalty": 1.1,
+  "repeat_last_n": 64,
+  "n_ctx": 8192,
+  "max_tokens": 700
+ },
+ "persona_sha1": "93867476c2e9",
+ "gguf": "model.gguf",
+ "n_done": 30,
+ "stopped_early": false,
+ "finished_utc": "2026-12-01T12:58:22.621955+00:00",
+ "simulator_fallback_turns": 129,
+ "simulator_errors": [
+  "TimeoutError",
+  "TimeoutError",
+  "TimeoutError",
+  "TimeoutError",
+  "TimeoutError",
+  "TimeoutError"
+ ],
+ "shards": 6
+}
