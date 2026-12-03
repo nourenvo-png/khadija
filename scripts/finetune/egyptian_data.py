@@ -5,6 +5,9 @@ The conversations in scripts/finetune/egyptian/*.jsonl are written by hand (by C
 They are made up: no real user data. One conversation per line:
   {"id": "e001", "topic": "anxiety", "g": "f", "name": "سلمى", "turns": [["user text", "Khadija's reply"], ...]}
 "name" may be "" (the app then says صاحبك/صاحبتك).
+"mode": true marks a conversation that happens in the app's safety mode, right after a crisis turn that the app
+answered with its own fixed reply: every user line then carries the app's hidden note (safety_replies.json
+mode_note), exactly as the model sees it in the app. The crisis turn itself is never in the data.
 
   python scripts/finetune/egyptian_data.py check            # every rule below, exit 1 on any problem
   python scripts/finetune/egyptian_data.py build --out scripts/finetune/data
@@ -45,7 +48,12 @@ EMOJI = re.compile("[\U0001F300-\U0001FAFF☀-➿]")
 DOSE_WORDS = regex.compile(r"(?<![\p{L}])(ملجم|مجم|جرعة|جرعه|جرعات|حباية|حبايتين|أقراص|قرص)(?![\p{L}])")
 Q = re.compile(r"[؟?]")
 TOPICS = {"venting", "anxiety", "sadness", "loneliness", "sleep", "anger", "relationships", "family", "work_study",
-          "grief", "self_worth", "meds", "diagnosis", "body", "everyday", "identity", "franco", "panic", "breakup"}
+          "grief", "self_worth", "meds", "diagnosis", "body", "everyday", "identity", "franco", "panic", "breakup",
+          "after_crisis"}
+
+
+def mode_note() -> str:
+    return json.loads((ROOT / "app/src/main/resources/safety_replies.json").read_text(encoding="utf-8"))["mode_note"]
 
 
 def load() -> list[dict]:
@@ -146,8 +154,9 @@ def build(out: Path, val_share: float, seed: int) -> None:
                 if key not in prompts:
                     prompts[key] = app_bridge.persona(*key)
                 msgs = [{"role": "system", "content": prompts[key]}]
+                note = mode_note() if r.get("mode") else ""
                 for u, a in r["turns"]:
-                    msgs += [{"role": "user", "content": u}, {"role": "assistant", "content": a}]
+                    msgs += [{"role": "user", "content": u + note}, {"role": "assistant", "content": a}]
                 f.write(json.dumps({"messages": msgs, "source": f"egyptian/{r['id']}"}, ensure_ascii=False) + "\n")
     print(f"{out}/train.jsonl {len(rows) - n_val}, {out}/val.jsonl {n_val}")
 
